@@ -265,3 +265,27 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** a saved key stays forever. Reusing it with a different body is always 409.
 - **Reason:** no cleanup job and no time rule to test. The table is small in this project.
 - **Not chosen:** expiry after 24 hours, which real payment APIs use to keep the table small.
+
+## 45. History filters: UTC days and amounts, both ends included
+
+- **Decision:** `from_date` and `to_date` are days (`2026-12-31`), compared with the UTC day of each transaction; both days are included. `min_amount` and `max_amount` use the transfer amount rules (`parse_amount`) and are both included. A range whose start is after its end is 400. As in transfers (entry 36), the request format is checked first (400), then the owner (404).
+- **Reason:** "from the 1st to the 31st" means both days, and UTC matches the daily limit (entry 39). A reversed range is a client mistake; an empty list would hide it.
+- **Not chosen:** date-times with a time and a time zone (more formats to handle and test), or an empty list for a reversed range.
+
+## 46. Sort values come from a fixed list; id breaks ties
+
+- **Decision:** `sort` must be one of `created_at`, `-created_at`, `amount`, `-amount` (anything else is 400). Each value is a key in a dict (`ORDER_BY` in `routes/accounts.py`) that holds the fixed SQL text. The last sort column is always `id`.
+- **Reason:** the client's text never goes into the SQL, so the sort cannot be used for SQL injection. Without a tie-breaker, rows with the same amount can come back in a different order on each query, so paging could skip or repeat them. A test pages through five equal amounts one at a time.
+- **Not chosen:** building `ORDER BY` from the client's text after a check (one missed case is an injection).
+
+## 47. Pagination links: full URLs from the request, only the page changes
+
+- **Decision:** `links.self/next/prev` are full URLs: the URL of the request with only `page` changed (`app/pagination.py`), so every filter, the sort and `page_size` are kept. `next` is null when there are no items after this page; `prev` is null only on page 1, so a page past the end still links back to the page before it. The history and the transfer list have links; the admin lists do not (entry 32).
+- **Reason:** a client can follow a link without rebuilding the query, and a test can check each link against the request it sent. Starlette's `URL.include_query_params` does the work in one line.
+- **Not chosen:** relative links, links built from a list of known parameters (easy to forget one), or making `prev` on a page past the end point to the last page.
+
+## 48. The link checker reads the expected links from the request the test sent
+
+- **Decision:** `check_page_links(response)` takes the whole httpx response and works out the expected links from `response.request.url`: same scheme, host and path, the same query parameters, only `page` changed. Two more helpers follow links: as the owner and another customer, and from the first page to the last. They have self-tests with fake responses and a fake client.
+- **Reason:** the test states its parameters once (in the request), so the check cannot disagree with what was sent. `read_history` runs the check on every history page, so all history tests also check the links.
+- **Not chosen:** passing the expected parameters to the checker as a second argument, or checking the links only in a few dedicated tests.
