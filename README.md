@@ -11,6 +11,18 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 Phase 0: repository setup. Only the database runs so far.
 
+## Setting up Python
+
+Requirements: Python 3.12.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+ruff check .                  # lint
+ruff format --check .         # formatting
+```
+
 ## Running the database
 
 Requirements: Docker with Docker Compose.

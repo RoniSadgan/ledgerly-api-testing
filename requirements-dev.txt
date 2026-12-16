@@ -1,0 +1,3 @@
+# Tools for working on the repo (lint and format).
+# Test dependencies go in tests/requirements.txt (phase 1).
+ruff==0.17.7
