@@ -1,0 +1,3 @@
+# Packages the test framework needs. More are added in later phases, when a test uses them.
+pytest==9.2.0
+httpx==0.29.0

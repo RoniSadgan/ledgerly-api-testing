@@ -1,5 +1,4 @@
 # Tool settings for the whole repo. This is not an installable package.
-# pytest settings are added in phase 1, when the first tests exist.
 
 [tool.ruff]
 line-length = 100
@@ -10,3 +9,23 @@ src = ["api", "tests"]
 [tool.ruff.lint]
 # E/F: common errors, I: import order, B: likely bugs, UP: modern Python syntax
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Lets tests write "from framework import ..." without installing anything.
+pythonpath = ["tests"]
+# --strict-markers: a typo in a marker name is an error, not a silently new marker.
+# --import-mode=importlib: two test files in different folders may have the same name.
+addopts = "--strict-markers --import-mode=importlib"
+# Keep INFO logs (the BaseClient request/response log) and show them when a test fails.
+log_level = "INFO"
+markers = [
+    "unit: fast tests of API code, no HTTP and no database",
+    "api: black-box tests over HTTP",
+    "db: SQL checks in the database after API calls",
+    "authz: role and data isolation checks",
+    "security: attacks and security controls",
+    "concurrency: parallel requests",
+    "contract: Schemathesis tests from the OpenAPI spec",
+    "smoke: a few quick checks that the system is up",
+]
