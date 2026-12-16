@@ -4,6 +4,8 @@
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Folders that hold our own code, so imports like "from app import ..." are sorted as ours.
+src = ["api", "tests"]
 
 [tool.ruff.lint]
 # E/F: common errors, I: import order, B: likely bugs, UP: modern Python syntax
