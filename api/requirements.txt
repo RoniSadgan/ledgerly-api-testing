@@ -1,0 +1,4 @@
+# Packages the API needs to run. Installed in the Docker image.
+fastapi==0.168.1
+uvicorn==0.57.0
+psycopg[binary]==3.3.10
