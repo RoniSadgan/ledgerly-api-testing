@@ -122,16 +122,16 @@ def create_transfer(
         conn.execute(
             """
             INSERT INTO ledger_entries (transaction_id, account_id, direction, amount_cents)
-            VALUES (%s, %s, 'debit', %s), (%s, %s, 'credit', %s)
+            VALUES (%s, %s, 'debit', %s)
             """,
-            (
-                transaction["id"],
-                sender["id"],
-                amount_cents,
-                transaction["id"],
-                receiver["id"],
-                amount_cents,
-            ),
+            (transaction["id"], sender["id"], amount_cents),
+        )
+        conn.execute(
+            """
+            INSERT INTO ledger_entries (transaction_id, account_id, direction, amount_cents)
+            VALUES (%s, %s, 'credit', %s)
+            """,
+            (transaction["id"], receiver["id"], amount_cents),
         )
         conn.execute(
             "UPDATE accounts SET balance_cents = balance_cents - %s WHERE id = %s",
