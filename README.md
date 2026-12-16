@@ -9,14 +9,15 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 4: transfers. On top of accounts and admin (phase 3), a customer can send money to
-another customer's account in the same currency, and list and read their transfers. Every
-transfer rule (overdraft, daily limit, frozen accounts, same account, currency) has tests at
-its boundaries. SQL checks prove each transfer writes one debit and one credit, and
-concurrency tests prove parallel transfers cannot overdraw an account.
+Phase 5: idempotency. On top of transfers (phase 4), a transfer sent again with the same
+`Idempotency-Key` and the same body returns the first transfer and charges nothing; the
+same key with a different body returns 409. Tests cover retries over HTTP, the
+`idempotency_keys` table in SQL, and many retries sent at the same moment.
 
-A transfer needs an `Idempotency-Key` header. Replaying a request with the same key comes
-in phase 5.
+Phase 4 added transfers: every transfer rule (overdraft, daily limit, frozen accounts, same
+account, currency) has tests at its boundaries, SQL checks prove each transfer writes one
+debit and one credit, and concurrency tests prove parallel transfers cannot overdraw an
+account.
 
 ## Setting up Python
 
