@@ -172,6 +172,6 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 
 ## 29. The tests change the database only through `force_` helpers
 
-- **Decision:** `DbHelper` reads the database. The only writes are methods named `force_...`, such as `force_refresh_token_expired`, used to test time-based rules without waiting.
+- **Decision:** `DbHelper` reads the database. The only writes are methods named `force_...`, such as `force_refresh_token_expired`, used to test time-based rules without waiting. The one other exception is the constraint tests, which try to insert bad rows and expect the database to reject them.
 - **Reason:** test data is made through the API, like a real client would. A clear name shows when a test takes a shortcut.
 - **Not chosen:** making the token lifetime a setting that tests can shorten (it would need an API restart between tests).
