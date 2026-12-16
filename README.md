@@ -9,6 +9,13 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
+Phase 7: webhooks. A customer can save up to 5 webhook URLs (`POST`, `GET`, `DELETE /webhooks`).
+Every URL is checked by `api/app/url_validator.py` against SSRF tricks: only `https` on port
+443, no user info, no `localhost` or cloud metadata names, no private, loopback or link-local
+IPs (IPv4 and IPv6), and no IPs written as decimal, hex or octal numbers. Unit tests cover each
+trick; API tests check the rules through the real endpoint, the limit of 5 (also with parallel
+requests) and that users cannot see or delete each other's webhooks.
+
 Phase 6: transaction history and pagination links. `GET /accounts/{id}/transactions` lists an
 account's deposits and transfers with paging, filters (direction, dates, amounts) and sorting.
 It and `GET /transfers` return `next`/`prev`/`self` links. A link checker in the test framework
