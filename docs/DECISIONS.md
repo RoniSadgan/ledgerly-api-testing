@@ -64,9 +64,9 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 
 ## 11. Status codes: 400 vs 422 vs 409
 
-- **Decision:** 400 for malformed input, 422 for business rule violations, 409 for conflicts with existing data.
-- **Reason:** tests and clients can tell "fix your request" apart from "the request is fine but not allowed".
-- **Not chosen:** FastAPI's default 422 for everything.
+- **Decision:** 400 for malformed input, 422 for business rule violations, 409 for conflicts with existing data. By default FastAPI returns 422 for validation errors (wrong types, missing or unknown fields). We override that in `api/app/errors.py` (`handle_validation_error`), so they return 400 `VALIDATION_ERROR` in our standard error format.
+- **Reason:** with FastAPI's default, a missing field and an empty balance would both be 422, and a client or test could tell them apart only by reading the body. With our rule, the status code alone says "fix your request" (400) or "the request is fine but not allowed" (422). The override also puts validation errors in the same error format as every other error, not FastAPI's own `{"detail": [...]}` shape.
+- **Not chosen:** FastAPI's default 422 for both malformed input and business rules.
 
 ## 12. Every test creates its own data
 
