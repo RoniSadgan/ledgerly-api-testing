@@ -1,5 +1,7 @@
 """Mass assignment: sending fields the client must not control, hoping the API saves them."""
 
+import uuid
+
 import pytest
 
 from framework.assertions import assert_error
@@ -21,3 +23,18 @@ def test_register_rejects_fields_the_client_must_not_set(auth_client, db, extra_
 
     assert_error(response, 400, "VALIDATION_ERROR")
     assert db.get_user_by_email(data["email"]) is None
+
+
+@pytest.mark.parametrize(
+    "extra_field",
+    [{"balance": "1000000.00"}, {"status": "frozen"}, {"user_id": str(uuid.uuid4())}],
+    ids=["balance", "status", "user_id"],
+)
+def test_create_account_rejects_fields_the_client_must_not_set(accounts_client, user, extra_field):
+    """Opening an account with a balance, status or owner in the body returns 400."""
+    response = accounts_client.post(
+        "/accounts", token=user.access_token, json={"currency": "USD", **extra_field}
+    )
+
+    assert_error(response, 400, "VALIDATION_ERROR")
+    assert accounts_client.list(user.access_token).json() == []
