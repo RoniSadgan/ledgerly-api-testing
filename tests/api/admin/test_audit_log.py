@@ -115,11 +115,3 @@ def test_audit_log_page_size_100_is_allowed(admin_client, admin):
 
     assert response.status_code == 200
     assert response.json()["page_size"] == 100
-
-
-@pytest.mark.authz
-def test_customer_cannot_read_audit_log(admin_client, user):
-    """A customer calling GET /admin/audit-log gets 403."""
-    response = admin_client.audit_log(user.access_token)
-
-    assert_error(response, 403, "FORBIDDEN")

@@ -70,13 +70,6 @@ def test_create_account_rejects_missing_currency(accounts_client, user):
     assert_error(response, 400, "VALIDATION_ERROR")
 
 
-def test_create_account_without_token_returns_401(accounts_client):
-    """Opening an account needs a logged-in customer."""
-    response = accounts_client.post("/accounts", json={"currency": "USD"})
-
-    assert_error(response, 401, "UNAUTHORIZED")
-
-
 # --- List and get ---
 
 

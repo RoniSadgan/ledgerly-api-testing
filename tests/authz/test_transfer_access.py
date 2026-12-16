@@ -1,4 +1,6 @@
-"""Who can make and see transfers. Another customer's transfer looks like it does not exist."""
+"""Who can make and see transfers. Another customer's transfer looks like it does not exist.
+
+Role checks (401, 403) are in test_role_matrix.py."""
 
 import pytest
 
@@ -19,24 +21,6 @@ def test_customer_cannot_send_from_another_customers_account(
     assert_error(response, 404, "NOT_FOUND")
     assert accounts_client.balance(other_user.access_token, victim["id"]) == "100.00"
     assert accounts_client.balance(user.access_token, thief["id"]) == "0.00"
-
-
-def test_admin_cannot_make_a_transfer(transfers_client, factory, admin, user, other_user):
-    """Admins move money only by deposit; POST /transfers as an admin returns 403."""
-    sender = factory.funded_account(user, "10.00")
-    receiver = factory.account(other_user)
-
-    response = transfers_client.create(admin.access_token, sender["id"], receiver["id"], "1.00")
-
-    assert_error(response, 403, "FORBIDDEN")
-
-
-@pytest.mark.parametrize("method, path", [("POST", "/transfers"), ("GET", "/transfers")])
-def test_transfers_need_a_token(client, method, path):
-    """POST and GET /transfers without a token return 401."""
-    response = client.request(method, path, json={}, headers={"Idempotency-Key": "k"})
-
-    assert_error(response, 401, "UNAUTHORIZED")
 
 
 def test_customer_cannot_read_a_transfer_between_two_others(
@@ -79,10 +63,3 @@ def test_admin_can_read_any_transfer(transfers_client, factory, admin, user, oth
 
     assert response.status_code == 200
     assert response.json() == transfer.json()
-
-
-def test_admin_cannot_list_transfers(transfers_client, admin):
-    """GET /transfers is a customer list ("my transfers"); an admin gets 403."""
-    response = transfers_client.list(admin.access_token)
-
-    assert_error(response, 403, "FORBIDDEN")

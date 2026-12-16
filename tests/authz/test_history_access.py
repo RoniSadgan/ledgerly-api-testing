@@ -1,5 +1,5 @@
 """Who can read an account's transaction history: the owner and admins. For anyone else,
-the account does not exist (404). The full role matrix comes in a later phase."""
+the account does not exist (404). Role checks (401, 403) are in test_role_matrix.py."""
 
 import uuid
 
@@ -54,15 +54,6 @@ def test_history_with_an_invalid_account_id_returns_400(accounts_client, user):
     response = accounts_client.history(user.access_token, "not-a-uuid")
 
     assert_error(response, 400, "VALIDATION_ERROR")
-
-
-def test_history_needs_a_token(client, factory, user):
-    """The history without a token returns 401."""
-    account = factory.account(user)
-
-    response = client.get(f"/accounts/{account['id']}/transactions")
-
-    assert_error(response, 401, "UNAUTHORIZED")
 
 
 def test_bad_filter_on_another_customers_account_is_400(accounts_client, factory, user, other_user):

@@ -1,6 +1,4 @@
-"""Who can create, list and delete webhooks: only customers, and only their own webhooks."""
-
-import uuid
+"""Customers see and delete only their own webhooks. Role checks are in test_role_matrix.py."""
 
 import pytest
 
@@ -25,29 +23,3 @@ def test_webhook_list_does_not_show_other_customers_webhooks(webhooks_client, us
     webhooks_client.create(other_user.access_token, "https://example.com/theirs")
 
     assert webhooks_client.list(user.access_token).json() == [own]
-
-
-@pytest.mark.parametrize(
-    "method, path",
-    [("POST", "/webhooks"), ("GET", "/webhooks"), ("DELETE", f"/webhooks/{uuid.uuid4()}")],
-    ids=["create", "list", "delete"],
-)
-def test_admin_cannot_use_webhooks(client, admin, method, path):
-    """Webhooks are for customers; an admin gets 403 on create, list and delete."""
-    response = client.request(
-        method, path, token=admin.access_token, json={"url": "https://example.com/hook"}
-    )
-
-    assert_error(response, 403, "FORBIDDEN")
-
-
-@pytest.mark.parametrize(
-    "method, path",
-    [("POST", "/webhooks"), ("GET", "/webhooks"), ("DELETE", f"/webhooks/{uuid.uuid4()}")],
-    ids=["create", "list", "delete"],
-)
-def test_webhooks_need_a_token(client, method, path):
-    """Create, list and delete without a token return 401."""
-    response = client.request(method, path, json={"url": "https://example.com/hook"})
-
-    assert_error(response, 401, "UNAUTHORIZED")

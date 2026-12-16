@@ -110,13 +110,3 @@ def test_deposit_rejects_unknown_field(admin_client, factory, admin, user):
     )
 
     assert_error(response, 400, "VALIDATION_ERROR")
-
-
-@pytest.mark.authz
-def test_customer_cannot_deposit(admin_client, factory, user):
-    """A customer calling the deposit endpoint, even on their own account, gets 403."""
-    account = factory.account(user)
-
-    response = admin_client.deposit(user.access_token, account["id"], "100.00")
-
-    assert_error(response, 403, "FORBIDDEN")

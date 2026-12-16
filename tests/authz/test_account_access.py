@@ -1,4 +1,4 @@
-"""Who can open and read accounts. The full role matrix comes in a later phase."""
+"""Who can read accounts: the owner and admins. Role checks are in test_role_matrix.py."""
 
 import pytest
 
@@ -36,17 +36,3 @@ def test_admin_can_read_any_account(accounts_client, factory, admin, user):
 
     assert response.status_code == 200
     assert response.json()["id"] == account["id"]
-
-
-def test_admin_cannot_open_an_account(accounts_client, admin):
-    """Only customers open accounts; an admin gets 403 FORBIDDEN."""
-    response = accounts_client.create(admin.access_token, "USD")
-
-    assert_error(response, 403, "FORBIDDEN")
-
-
-def test_admin_cannot_list_accounts(accounts_client, admin):
-    """GET /accounts is a customer endpoint; an admin gets 403."""
-    response = accounts_client.list(admin.access_token)
-
-    assert_error(response, 403, "FORBIDDEN")

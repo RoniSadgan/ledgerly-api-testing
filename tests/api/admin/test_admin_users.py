@@ -1,6 +1,5 @@
 import pytest
 
-from framework.assertions import assert_error
 from framework.schemas.admin import UserPage
 
 pytestmark = pytest.mark.api
@@ -35,11 +34,3 @@ def test_email_filter_treats_sql_wildcards_as_plain_text(admin_client, admin, wi
 
     assert response.status_code == 200
     assert response.json()["total"] == 0
-
-
-@pytest.mark.authz
-def test_customer_cannot_list_users(admin_client, user):
-    """A customer calling GET /admin/users gets 403."""
-    response = admin_client.users(user.access_token)
-
-    assert_error(response, 403, "FORBIDDEN")

@@ -58,14 +58,3 @@ def test_freeze_or_unfreeze_unknown_account_returns_404(admin_client, admin, act
     response = getattr(admin_client, action)(admin.access_token, uuid.uuid4())
 
     assert_error(response, 404, "NOT_FOUND")
-
-
-@pytest.mark.authz
-@pytest.mark.parametrize("action", ["freeze", "unfreeze"])
-def test_customer_cannot_freeze_or_unfreeze(admin_client, factory, user, action):
-    """A customer calling freeze or unfreeze, even on their own account, gets 403."""
-    account = factory.account(user)
-
-    response = getattr(admin_client, action)(user.access_token, account["id"])
-
-    assert_error(response, 403, "FORBIDDEN")

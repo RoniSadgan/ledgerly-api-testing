@@ -19,13 +19,6 @@ def test_me_returns_own_profile(auth_client, user):
     assert profile.role == "customer"
 
 
-def test_me_without_token_returns_401(auth_client):
-    """GET /users/me without an Authorization header returns 401 UNAUTHORIZED."""
-    response = auth_client.get("/users/me")
-
-    assert_error(response, 401, "UNAUTHORIZED")
-
-
 @pytest.mark.parametrize(
     "header",
     ["Bearer", "Basic dXNlcjpwYXNz", "Bearer not-a-jwt", "Token abc.def.ghi"],
