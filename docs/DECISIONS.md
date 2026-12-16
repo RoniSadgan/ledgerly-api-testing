@@ -121,3 +121,57 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** the API makes a new UUID for every request and returns it in `X-Request-ID` and in every error body. An `X-Request-ID` sent by the client is ignored.
 - **Reason:** simple, and a client cannot put a fake or misleading id into the server logs.
 - **Not chosen:** reusing the client's `X-Request-ID` when one is sent.
+
+## 21. Refresh tokens are random strings, stored as hashes
+
+- **Decision:** a refresh token is a random string (`secrets.token_urlsafe`). The database stores only its SHA-256 hash. A refresh token can be used many times until it expires (7 days) or is revoked by logout.
+- **Reason:** a refresh token must be revocable, so the API has to look it up anyway; a random string is enough for that. Storing only the hash means a database leak does not leak working tokens.
+- **Not chosen:** refresh tokens as JWTs (a second token format with no benefit here), and rotation (a new refresh token on every refresh), which is more secure but adds rules to explain and test.
+
+## 22. Logout does not end the access token
+
+- **Decision:** logout revokes the refresh token only. The access token keeps working until it expires (at most 15 minutes).
+- **Reason:** access tokens are not stored, which is the point of a JWT: the API checks it without a database lookup of the token. The short lifetime limits the risk. A test documents this behavior.
+- **Not chosen:** a deny-list of logged-out access tokens, checked on every request.
+
+## 23. Passwords: SHA-256 first, then bcrypt
+
+- **Decision:** the API hashes the password with SHA-256 (base64-encoded) and then with bcrypt.
+- **Reason:** bcrypt only reads the first 72 bytes, but passwords may be up to 128 characters. Without this step, two long passwords with the same first 72 bytes would both work. A unit test and an API test check this.
+- **Not chosen:** a 72-byte password limit (an odd rule for users, and harder with non-English characters), or a different algorithm such as Argon2 (one more library to explain).
+
+## 24. Input checks: types and lengths in pydantic, format rules in the route
+
+- **Decision:** the request models check required fields, types, lengths and unknown fields. The email pattern and the "a letter and a digit" password rule are plain `if` checks in `routes/auth.py`. The email check is a simple pattern (`name@domain.tld`, no spaces, one `@`).
+- **Reason:** lengths in the model show up in the OpenAPI spec (used by Schemathesis later). Rules written as plain code are easy to read, and a planted bug can sit next to them as an `if` block. Both give 400 `VALIDATION_ERROR`.
+- **Not chosen:** pydantic's `EmailStr` (another package, and its rules are hidden in a library), or full RFC 5322 email checks.
+
+## 25. Login hides which emails exist; register does not
+
+- **Decision:** login returns the same 401 and message for an unknown email and a wrong password. Register returns 409 `EMAIL_TAKEN` for a taken email.
+- **Reason:** login is where an attacker would try many emails, so it gives nothing away. On register, the user needs to know the email is taken; hiding it would need an email-confirmation flow, which is out of scope. Known limitation: an unknown email skips the bcrypt check, so it answers faster than a wrong password. This is not tested, because timing tests are flaky.
+- **Not chosen:** a generic "check your email" answer on register, or a dummy bcrypt check for unknown emails.
+
+## 26. The admin user is created at API startup
+
+- **Decision:** on startup, the API inserts the admin from `ADMIN_EMAIL` and `ADMIN_PASSWORD` if that email does not exist yet. Admins cannot be created through the API.
+- **Reason:** the tests need an admin for admin endpoints, and the settings already live in `.env`. Register always creates a `customer`.
+- **Not chosen:** an admin row in `schema.sql` (a password hash in a tracked file), or a separate setup script.
+
+## 27. The tables are created by PostgreSQL's init folder
+
+- **Decision:** `docker-compose.yml` mounts `api/schema.sql` into `/docker-entrypoint-initdb.d`, so PostgreSQL runs it the first time it starts with an empty volume.
+- **Reason:** no migration tool and no schema code in the API (see entry 5). The cost: after `schema.sql` changes, the database must be recreated with `docker compose down -v`.
+- **Not chosen:** the API running `CREATE TABLE IF NOT EXISTS` at startup, or a migration tool.
+
+## 28. The tests read their settings from the same `.env` file
+
+- **Decision:** `tests/framework/config.py` loads `.env` with python-dotenv and builds the database URL from the `POSTGRES_*` values. Variables already set (for example in CI) win.
+- **Reason:** one place for local settings, so the tests and Docker Compose cannot disagree about passwords.
+- **Not chosen:** default values copied into the test code, which would break as soon as someone changes `.env`.
+
+## 29. The tests change the database only through `force_` helpers
+
+- **Decision:** `DbHelper` reads the database. The only writes are methods named `force_...`, such as `force_refresh_token_expired`, used to test time-based rules without waiting.
+- **Reason:** test data is made through the API, like a real client would. A clear name shows when a test takes a shortcut.
+- **Not chosen:** making the token lifetime a setting that tests can shorten (it would need an API restart between tests).
