@@ -1,0 +1,84 @@
+# CI: lint -> unit tests -> API and database tests -> contract tests -> reports.
+# Runs in normal mode only: no planted bugs are switched on here.
+
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch: # adds a "Run workflow" button on GitHub
+
+# The jobs only need to read the code.
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+
+  unit-tests:
+    needs: lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # The unit tests import the API code, so they need the API's packages too.
+      - run: pip install -r tests/requirements.txt -r api/requirements.txt
+      # --cov: which files are measured is set in pyproject.toml ([tool.coverage.run]).
+      - run: pytest api/tests/unit --cov --cov-report=term-missing --cov-report=html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: htmlcov/
+
+  api-tests:
+    needs: unit-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r tests/requirements.txt
+
+      # The dummy values are fine here: this database only lives for this job.
+      - name: Create .env from .env.example
+        run: cp .env.example .env
+      - name: Start the API and PostgreSQL
+        run: docker compose up -d --build --wait
+
+      # -n 4: four workers in parallel. Each worker logs the admin in once, and the API
+      # allows 5 logins per minute for one email, so 4 is the most we can use.
+      - name: API and database tests
+        run: pytest tests -m "not contract" -n 4 --alluredir=allure-results
+      # One more admin login, so at most 5 in any minute.
+      - name: Contract tests
+        run: pytest tests -m contract --alluredir=allure-results
+
+      - name: Show the API logs if a step failed
+        if: failure()
+        run: docker compose logs api
+
+      # The report is built even when tests fail: that is when it is needed most.
+      - uses: actions/setup-node@v7
+        if: always()
+        with:
+          node-version: "22"
+      - name: Build the Allure report (one HTML file)
+        if: always()
+        run: npx --yes allure@3.34.1 awesome allure-results --single-file -o allure-report
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: allure-report
+          path: allure-report/
