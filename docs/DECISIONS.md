@@ -103,3 +103,21 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** two simple response-time checks inside the normal suite, with a generous limit (1 second).
 - **Reason:** load testing is a different skill and was adding a phase without adding depth to the API tests.
 - **Not chosen:** a Locust load test.
+
+## 18. One database connection per request, no pool
+
+- **Decision:** each request opens its own psycopg connection in a `with` block and closes it at the end.
+- **Reason:** the simplest code to read and explain; the traffic in this project is small.
+- **Not chosen:** a connection pool (`psycopg_pool`), which is faster but adds setup and concepts.
+
+## 19. `/health` returns 503 when the database does not answer
+
+- **Decision:** `GET /health` runs `SELECT 1`. If it fails, the API returns 503 `SERVICE_UNAVAILABLE` in the standard error format.
+- **Reason:** 503 means "temporarily not ready", which is what Docker health checks and load balancers look for.
+- **Not chosen:** 500 (looks like a bug in the API), or 200 with `"status": "down"` (health checks only look at the status code).
+
+## 20. The API creates the request id
+
+- **Decision:** the API makes a new UUID for every request and returns it in `X-Request-ID` and in every error body. An `X-Request-ID` sent by the client is ignored.
+- **Reason:** simple, and a client cannot put a fake or misleading id into the server logs.
+- **Not chosen:** reusing the client's `X-Request-ID` when one is sent.

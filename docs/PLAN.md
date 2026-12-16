@@ -246,10 +246,12 @@ Every error, from every endpoint, looks like this:
 | 401 | no token, bad token, expired token | `UNAUTHORIZED` |
 | 403 | logged in, but the role is not allowed | `FORBIDDEN` |
 | 404 | not found, **or** it belongs to another user | `NOT_FOUND` |
+| 405 | the URL exists but not with this method (with an `Allow` header) | `METHOD_NOT_ALLOWED` |
 | 409 | conflicts with existing data | `EMAIL_TAKEN`, `ACCOUNT_EXISTS`, `IDEMPOTENCY_KEY_REUSED` |
 | 422 | valid request, but a business rule says no | `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`, `ACCOUNT_FROZEN`, `SAME_ACCOUNT`, `CURRENCY_MISMATCH`, `INVALID_WEBHOOK_URL` |
 | 429 | too many login attempts (with a `Retry-After` header) | `RATE_LIMITED` |
 | 500 | unexpected error; no stack trace or SQL in the body | `INTERNAL_ERROR` |
+| 503 | `/health` only: the database does not answer | `SERVICE_UNAVAILABLE` |
 
 Every response has an `X-Request-ID` header.
 
