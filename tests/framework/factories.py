@@ -7,6 +7,7 @@ and can run in any order. Tests use it through the `factory` fixture:
     account = factory.funded_account(user, "100.00", currency="EUR")
 """
 
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -39,8 +40,13 @@ def new_user_data():
 def login(auth_client, email, password, full_name):
     """Log in and return a LoggedInUser with both tokens."""
     response = auth_client.login(email, password)
-    assert response.status_code == 200, f"login failed: {response.text}"
-    tokens = response.json()
+    return logged_in_user(auth_client, response, password, full_name)
+
+
+def logged_in_user(auth_client, login_response, password, full_name):
+    """Turn a login response into a LoggedInUser (asks GET /users/me for the id and email)."""
+    assert login_response.status_code == 200, f"login failed: {login_response.text}"
+    tokens = login_response.json()
     profile = auth_client.me(tokens["access_token"]).json()
     return LoggedInUser(
         id=profile["id"],
@@ -53,8 +59,16 @@ def login(auth_client, email, password, full_name):
 
 
 def login_admin(auth_client):
-    """Log in as the admin user that the API creates at startup."""
-    return login(auth_client, config.ADMIN_EMAIL, config.ADMIN_PASSWORD, "Admin")
+    """Log in as the admin user that the API creates at startup.
+
+    The API allows 5 logins per minute for one email. If this run started just after another
+    one, the login gets 429 RATE_LIMITED: wait the Retry-After seconds and try once more.
+    """
+    response = auth_client.login(config.ADMIN_EMAIL, config.ADMIN_PASSWORD)
+    if response.status_code == 429:
+        time.sleep(int(response.headers["Retry-After"]))
+        response = auth_client.login(config.ADMIN_EMAIL, config.ADMIN_PASSWORD)
+    return logged_in_user(auth_client, response, config.ADMIN_PASSWORD, "Admin")
 
 
 class DataFactory:

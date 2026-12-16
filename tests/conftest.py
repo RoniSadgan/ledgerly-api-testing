@@ -73,8 +73,9 @@ def admin(auth_client):
     """The admin user, logged in once per test run (with pytest-xdist: once per worker).
 
     Once, because the API allows only 5 logins per minute for one email. With -n 4 a run
-    uses 4 of them, so a second parallel run started within a minute fails here with
-    RATE_LIMITED: wait a minute. The access token lasts 15 minutes, longer than a full run.
+    uses 4 of them. A second run started within a minute gets RATE_LIMITED here; the login
+    then waits the Retry-After seconds and tries once more (see factories.login_admin).
+    The access token lasts 15 minutes, longer than a full run.
     """
     return factories.login_admin(auth_client)
 

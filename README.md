@@ -118,8 +118,8 @@ pytest -n 4                   # about 1.5 minutes instead of about 5
 ```
 
 Use at most 4. Each worker logs the admin in once, and the API allows 5 logins per minute for
-one email. For the same reason, wait a minute before you start a second parallel run, or it
-fails at the admin login with `RATE_LIMITED` (restarting the API also resets the count).
+one email. If you start a second run within a minute, the admin login gets `RATE_LIMITED`;
+it then waits the `Retry-After` seconds (up to a minute) and tries once more.
 
 The tests read the database password and the admin login from the same `.env` file.
 They call the API at `http://localhost:8000`. To test another address, set `BASE_URL`,

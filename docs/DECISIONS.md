@@ -375,7 +375,7 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `pytest -n 4` runs the suite in 4 parallel workers. Plain `pytest` still runs everything in one process. CI uses `-n 4`.
 - **Reason:** the full suite takes about 5 minutes in one process and about 1.5 minutes with 4 workers. The tests could already run in any order, since each one makes its own users and accounts. The checks over the whole database are each one SQL statement, so they see one consistent moment even while other workers write. The limit is the admin login: each worker logs the admin in once, and the API allows 5 logins per minute for one email, so 4 workers is the most that fits. Without `-n`, running one test or one file stays fast to start and easy to debug.
 - **Not chosen:** `-n auto` (on a machine with more CPUs it would start more than 4 workers and break the admin login); `-n 4` in `addopts` (every small run would start 4 workers); sharing one admin token between workers through a file (more code to explain, for a limit we can live with).
-- **Known limitation:** a second parallel run started within a minute of the first fails at the admin login with `RATE_LIMITED`. Wait a minute, or restart the API.
+- **Known limitation:** a second parallel run started within a minute of the first gets `RATE_LIMITED` at the admin login. `factories.login_admin` then waits the `Retry-After` seconds and tries once more, so the run starts up to a minute later instead of failing. It retries only once: a real problem (a wrong password, an API that keeps refusing) still fails with a clear message.
 
 ## 63. Allure: every request is a step, recorded in BaseClient
 
