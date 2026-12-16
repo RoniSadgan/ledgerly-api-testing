@@ -9,7 +9,7 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 0: repository setup. Only the database runs so far.
+Phase 1: skeletons. The API runs in Docker with only `GET /health`, and the test framework has its first tests.
 
 ## Setting up Python
 
@@ -18,18 +18,33 @@ Requirements: Python 3.12.
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt -r tests/requirements.txt
 ruff check .                  # lint
 ruff format --check .         # formatting
 ```
 
-## Running the database
+## Running the API and the database
 
 Requirements: Docker with Docker Compose.
 
 ```bash
 cp .env.example .env          # then change the values if you want
-docker compose up -d --wait   # starts PostgreSQL and waits until it is healthy
-docker compose ps             # STATUS should say "healthy"
+docker compose up -d --build --wait   # builds the API, starts both, waits until healthy
+docker compose ps             # both services should say "healthy"
+curl http://localhost:8000/health     # {"status":"ok"}
 docker compose down           # stop (add -v to also delete the data)
 ```
+
+The API's OpenAPI page is at http://localhost:8000/docs.
+
+## Running the tests
+
+Start the API first (see above), then:
+
+```bash
+pytest                        # all tests
+pytest -m smoke               # only the quick "is it up" checks
+```
+
+The tests call the API at `http://localhost:8000`. To test another address, set `BASE_URL`,
+for example `BASE_URL=http://localhost:9000 pytest`.
