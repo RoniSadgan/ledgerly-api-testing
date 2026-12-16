@@ -30,3 +30,15 @@ markers = [
     "contract: Schemathesis tests from the OpenAPI spec",
     "smoke: a few quick checks that the system is up",
 ]
+
+[tool.coverage.run]
+# Coverage is measured for the API unit tests only (pytest api/tests/unit --cov).
+# These are the API modules that have unit tests. The routes are tested over HTTP by tests/,
+# while the API runs in Docker, in another process, so coverage cannot see them.
+include = [
+    "api/app/auth.py",
+    "api/app/errors.py",
+    "api/app/money.py",
+    "api/app/rate_limit.py",
+    "api/app/url_validator.py",
+]
