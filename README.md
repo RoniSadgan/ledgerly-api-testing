@@ -9,7 +9,7 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 1: skeletons. The API runs in Docker with only `GET /health`, and the test framework has its first tests.
+Phase 2: users and auth. The API has register, login, refresh, logout and `GET /users/me`. The test framework has the auth tests, SQL checks in the database, and the unit tests of the API's auth helpers.
 
 ## Setting up Python
 
@@ -19,6 +19,7 @@ Requirements: Python 3.12.
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt -r tests/requirements.txt
+pip install -r api/requirements.txt   # only needed for the API unit tests (api/tests/unit)
 ruff check .                  # lint
 ruff format --check .         # formatting
 ```
@@ -35,6 +36,15 @@ curl http://localhost:8000/health     # {"status":"ok"}
 docker compose down           # stop (add -v to also delete the data)
 ```
 
+The tables are created from `api/schema.sql` the first time the database starts.
+After `schema.sql` changes (for example after pulling a new phase), recreate the database:
+
+```bash
+docker compose down -v && docker compose up -d --build --wait
+```
+
+The API creates the admin user from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` when it starts.
+
 The API's OpenAPI page is at http://localhost:8000/docs.
 
 ## Running the tests
@@ -44,7 +54,10 @@ Start the API first (see above), then:
 ```bash
 pytest                        # all tests
 pytest -m smoke               # only the quick "is it up" checks
+pytest -m db                  # only the SQL checks
+pytest api/tests/unit         # only the API unit tests (no Docker needed)
 ```
 
-The tests call the API at `http://localhost:8000`. To test another address, set `BASE_URL`,
+The tests read the database password and the admin login from the same `.env` file.
+They call the API at `http://localhost:8000`. To test another address, set `BASE_URL`,
 for example `BASE_URL=http://localhost:9000 pytest`.
