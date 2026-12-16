@@ -2,6 +2,8 @@ import uuid
 
 import pytest
 
+from framework.assertions import assert_error
+
 pytestmark = pytest.mark.api
 
 
@@ -24,6 +26,17 @@ def test_wrong_method_returns_standard_405(client):
     assert response.status_code == 405
     assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
     assert response.headers["Allow"] == "GET"
+
+
+def test_body_that_is_not_utf8_returns_validation_error(client):
+    """A JSON body with bytes that are not UTF-8 returns 400 VALIDATION_ERROR, like any bad body."""
+    response = client.post(
+        "/auth/login",
+        content=b'{"email": "\xff\xfe"}',
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert_error(response, 400, "VALIDATION_ERROR")
 
 
 def test_each_response_gets_a_new_request_id(client):

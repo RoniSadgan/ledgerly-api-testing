@@ -17,7 +17,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger("ledgerly")
 
 # Errors that FastAPI raises by itself (for example, a URL that does not exist).
+# 400: FastAPI could not read the body at all (for example, bytes that are not UTF-8).
 HTTP_ERRORS = {
+    400: ("VALIDATION_ERROR", "Invalid request: the body could not be read."),
     404: ("NOT_FOUND", "The requested resource was not found."),
     405: ("METHOD_NOT_ALLOWED", "This method is not allowed for this URL."),
 }
