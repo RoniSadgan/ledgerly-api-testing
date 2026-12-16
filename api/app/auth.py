@@ -117,6 +117,20 @@ def get_current_user(
     return user
 
 
+def require_customer(user: Annotated[dict, Depends(get_current_user)]):
+    """Like get_current_user, but only customers may call the route (403 for admins)."""
+    if user["role"] != "customer":
+        raise ApiError(403, "FORBIDDEN", "This action is only for customers.")
+    return user
+
+
+def require_admin(user: Annotated[dict, Depends(get_current_user)]):
+    """Like get_current_user, but only admins may call the route (403 for customers)."""
+    if user["role"] != "admin":
+        raise ApiError(403, "FORBIDDEN", "This action is only for admins.")
+    return user
+
+
 # --- The admin user ---
 
 
