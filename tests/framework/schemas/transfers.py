@@ -2,6 +2,7 @@
 
 from framework.schemas.accounts import Transaction
 from framework.schemas.base import StrictModel
+from framework.schemas.pagination import PageLinks
 
 
 class TransferPage(StrictModel):
@@ -9,3 +10,4 @@ class TransferPage(StrictModel):
     page: int
     page_size: int
     total: int
+    links: PageLinks

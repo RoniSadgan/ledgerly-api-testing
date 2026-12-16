@@ -10,13 +10,14 @@ import uuid
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError
 from app.money import parse_amount
+from app.pagination import PageLinks, page_links
 from app.routes.accounts import TransactionResponse, transaction_response
 
 router = APIRouter()
@@ -47,6 +48,7 @@ class TransferPage(BaseModel):
     page: int
     page_size: int
     total: int
+    links: PageLinks
 
 
 @router.post("/transfers", status_code=201, response_model=TransactionResponse)
@@ -204,6 +206,7 @@ def create_transfer(
 
 @router.get("/transfers", response_model=TransferPage)
 def list_transfers(
+    request: Request,
     user: Annotated[dict, Depends(require_customer)],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -230,8 +233,13 @@ def list_transfers(
             """,
             params,
         ).fetchall()
-    items = [transaction_response(row) for row in rows]
-    return {"items": items, "page": page, "page_size": page_size, "total": total["n"]}
+    return {
+        "items": [transaction_response(row) for row in rows],
+        "page": page,
+        "page_size": page_size,
+        "total": total["n"],
+        "links": page_links(request, page, page_size, total["n"]),
+    }
 
 
 @router.get("/transfers/{transfer_id}", response_model=TransactionResponse)
