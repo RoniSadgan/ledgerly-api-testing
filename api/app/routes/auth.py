@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import auth, rate_limit
+from app import auth, bugs, rate_limit
 from app.db import DbText, get_connection
 from app.errors import ApiError, error_docs
 
@@ -26,6 +26,9 @@ class RegisterRequest(BaseModel):
     email: DbText = Field(max_length=254)
     password: str = Field(min_length=8, max_length=128)
     full_name: DbText = Field(min_length=1, max_length=100)
+    # PLANTED BUG B07: the body accepts a "role" field (mass assignment).
+    if bugs.B07_REGISTER_ACCEPTS_ROLE:
+        role: Literal["customer", "admin"] = "customer"
 
 
 class LoginRequest(BaseModel):
@@ -76,7 +79,12 @@ def register(body: RegisterRequest):
     """Create a new customer. Emails are unique, without caring about letter case."""
     email = body.email.lower()
     # fullmatch: the whole text must match (a plain match would allow extra text at the end).
-    if not EMAIL_PATTERN.fullmatch(email):
+    # PLANTED BUG B06: the email format is not checked.
+    if bugs.B06_EMAIL_FORMAT_NOT_CHECKED:
+        email_is_valid = True
+    else:
+        email_is_valid = EMAIL_PATTERN.fullmatch(email) is not None
+    if not email_is_valid:
         raise ApiError(400, "VALIDATION_ERROR", "Invalid request: email: not a valid email.")
 
     has_letter = any(char.isalpha() for char in body.password)
@@ -88,6 +96,12 @@ def register(body: RegisterRequest):
             "Invalid request: password: must contain at least one letter and one digit.",
         )
 
+    # PLANTED BUG B07: the role comes from the request body, so anyone can sign up as admin.
+    if bugs.B07_REGISTER_ACCEPTS_ROLE:
+        role = body.role
+    else:
+        role = "customer"
+
     password_hash = auth.hash_password(body.password)
     with get_connection() as conn:
         # ON CONFLICT DO NOTHING: if the email is taken, no row is returned.
@@ -95,11 +109,11 @@ def register(body: RegisterRequest):
         user = conn.execute(
             """
             INSERT INTO users (email, password_hash, full_name, role)
-            VALUES (%s, %s, %s, 'customer')
+            VALUES (%s, %s, %s, %s)
             ON CONFLICT (email) DO NOTHING
             RETURNING id, email, full_name, role, created_at
             """,
-            (email, password_hash, body.full_name),
+            (email, password_hash, body.full_name, role),
         ).fetchone()
     if user is None:
         raise ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.")
@@ -148,14 +162,16 @@ def login(body: LoginRequest):
 @router.post("/auth/refresh", response_model=RefreshResponse, responses=error_docs(400, 401))
 def refresh(body: RefreshTokenRequest):
     """Return a new access token for a refresh token that is not expired or revoked."""
-    with get_connection() as conn:
-        row = conn.execute(
-            """
+    # PLANTED BUG B08: the query forgets "revoked_at IS NULL", so logout does not stop the token.
+    if bugs.B08_REFRESH_WORKS_AFTER_LOGOUT:
+        sql = "SELECT user_id FROM refresh_tokens WHERE token_hash = %s AND expires_at > now()"
+    else:
+        sql = """
             SELECT user_id FROM refresh_tokens
             WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > now()
-            """,
-            (auth.hash_refresh_token(body.refresh_token),),
-        ).fetchone()
+        """
+    with get_connection() as conn:
+        row = conn.execute(sql, (auth.hash_refresh_token(body.refresh_token),)).fetchone()
     if row is None:
         raise ApiError(401, "UNAUTHORIZED", "The refresh token is not valid.")
     return {

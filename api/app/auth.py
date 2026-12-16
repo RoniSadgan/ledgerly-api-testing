@@ -18,7 +18,7 @@ import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app import config
+from app import bugs, config
 from app.db import get_connection
 from app.errors import ApiError
 
@@ -66,13 +66,13 @@ def read_access_token(token):
     Not valid means: bad signature, expired, a different algorithm (such as "none"),
     a missing claim, or a user id that is not a UUID.
     """
+    # PLANTED BUG B09: the expiry time is not checked, so expired tokens still work.
+    if bugs.B09_EXPIRED_TOKEN_ACCEPTED:
+        options = {"require": ["sub", "exp"], "verify_exp": False}
+    else:
+        options = {"require": ["sub", "exp"]}
     try:
-        claims = jwt.decode(
-            token,
-            config.JWT_SECRET,
-            algorithms=[JWT_ALGORITHM],
-            options={"require": ["sub", "exp"]},
-        )
+        claims = jwt.decode(token, config.JWT_SECRET, algorithms=[JWT_ALGORITHM], options=options)
         return uuid.UUID(claims["sub"])
     except (jwt.InvalidTokenError, ValueError):
         raise ApiError(401, "UNAUTHORIZED", "A valid access token is required.") from None
