@@ -1,15 +1,22 @@
 """GET /health: is the API up and can it reach the database?"""
 
+from typing import Literal
+
 import psycopg
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from app.db import get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 
 router = APIRouter()
 
 
-@router.get("/health")
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+
+
+@router.get("/health", response_model=HealthResponse, responses=error_docs(503))
 def health():
     """Return ok if the database answers a simple query."""
     try:

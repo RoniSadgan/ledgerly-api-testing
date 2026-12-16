@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.auth import require_customer
 from app.db import get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 from app.url_validator import validate_webhook_url
 
 router = APIRouter()
@@ -37,7 +37,12 @@ def webhook_response(row):
     return {"id": row["id"], "url": row["url"], "created_at": row["created_at"]}
 
 
-@router.post("/webhooks", status_code=201, response_model=WebhookResponse)
+@router.post(
+    "/webhooks",
+    status_code=201,
+    response_model=WebhookResponse,
+    responses=error_docs(400, 401, 403, 422),
+)
 def create_webhook(body: CreateWebhookRequest, user: Annotated[dict, Depends(require_customer)]):
     """Save a webhook URL. The URL must pass the SSRF checks; at most 5 webhooks per user."""
     try:
@@ -65,7 +70,7 @@ def create_webhook(body: CreateWebhookRequest, user: Annotated[dict, Depends(req
     return webhook_response(row)
 
 
-@router.get("/webhooks", response_model=list[WebhookResponse])
+@router.get("/webhooks", response_model=list[WebhookResponse], responses=error_docs(401, 403))
 def list_webhooks(user: Annotated[dict, Depends(require_customer)]):
     """The caller's own webhooks, oldest first."""
     with get_connection() as conn:
@@ -75,7 +80,11 @@ def list_webhooks(user: Annotated[dict, Depends(require_customer)]):
     return [webhook_response(row) for row in rows]
 
 
-@router.delete("/webhooks/{webhook_id}", status_code=204)
+@router.delete(
+    "/webhooks/{webhook_id}",
+    status_code=204,
+    responses=error_docs(400, 401, 403, 404),
+)
 def delete_webhook(webhook_id: uuid.UUID, user: Annotated[dict, Depends(require_customer)]):
     """Delete one of the caller's webhooks. Someone else's webhook does not exist (404)."""
     with get_connection() as conn:

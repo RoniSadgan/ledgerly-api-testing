@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.auth import get_current_user, require_customer
 from app.db import get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 from app.money import format_cents, parse_amount
 from app.pagination import Page, PageLinks, PageSize, page_links
 
@@ -44,7 +44,12 @@ def account_response(row):
     }
 
 
-@router.post("/accounts", status_code=201, response_model=AccountResponse)
+@router.post(
+    "/accounts",
+    status_code=201,
+    response_model=AccountResponse,
+    responses=error_docs(400, 401, 403, 409),
+)
 def create_account(body: CreateAccountRequest, user: Annotated[dict, Depends(require_customer)]):
     """Open an account in a currency. Each customer can have one account per currency."""
     with get_connection() as conn:
@@ -61,7 +66,7 @@ def create_account(body: CreateAccountRequest, user: Annotated[dict, Depends(req
     return account_response(row)
 
 
-@router.get("/accounts", response_model=list[AccountResponse])
+@router.get("/accounts", response_model=list[AccountResponse], responses=error_docs(401, 403))
 def list_accounts(user: Annotated[dict, Depends(require_customer)]):
     """The caller's own accounts, oldest first."""
     with get_connection() as conn:
@@ -72,7 +77,11 @@ def list_accounts(user: Annotated[dict, Depends(require_customer)]):
     return [account_response(row) for row in rows]
 
 
-@router.get("/accounts/{account_id}", response_model=AccountResponse)
+@router.get(
+    "/accounts/{account_id}",
+    response_model=AccountResponse,
+    responses=error_docs(400, 401, 404),
+)
 def get_account(account_id: uuid.UUID, user: Annotated[dict, Depends(get_current_user)]):
     """One account. The owner and admins can see it; for anyone else it does not exist (404)."""
     with get_connection() as conn:
@@ -143,7 +152,11 @@ def parse_amount_filter(name, text):
         raise ApiError(400, "VALIDATION_ERROR", f"Invalid request: {name}: {error}") from None
 
 
-@router.get("/accounts/{account_id}/transactions", response_model=TransactionPage)
+@router.get(
+    "/accounts/{account_id}/transactions",
+    response_model=TransactionPage,
+    responses=error_docs(400, 401, 404),
+)
 def account_history(
     request: Request,
     account_id: uuid.UUID,

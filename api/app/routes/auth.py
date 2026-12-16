@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app import auth, rate_limit
 from app.db import DbText, get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 
 router = APIRouter()
 
@@ -66,7 +66,12 @@ class RefreshResponse(BaseModel):
 # --- Routes ---
 
 
-@router.post("/auth/register", status_code=201, response_model=UserResponse)
+@router.post(
+    "/auth/register",
+    status_code=201,
+    response_model=UserResponse,
+    responses=error_docs(400, 409),
+)
 def register(body: RegisterRequest):
     """Create a new customer. Emails are unique, without caring about letter case."""
     email = body.email.lower()
@@ -101,7 +106,7 @@ def register(body: RegisterRequest):
     return user
 
 
-@router.post("/auth/login", response_model=LoginResponse)
+@router.post("/auth/login", response_model=LoginResponse, responses=error_docs(400, 401, 429))
 def login(body: LoginRequest):
     """Check the email and password, and return an access token and a refresh token."""
     email = body.email.lower()
@@ -140,7 +145,7 @@ def login(body: LoginRequest):
     }
 
 
-@router.post("/auth/refresh", response_model=RefreshResponse)
+@router.post("/auth/refresh", response_model=RefreshResponse, responses=error_docs(400, 401))
 def refresh(body: RefreshTokenRequest):
     """Return a new access token for a refresh token that is not expired or revoked."""
     with get_connection() as conn:
@@ -160,7 +165,7 @@ def refresh(body: RefreshTokenRequest):
     }
 
 
-@router.post("/auth/logout", status_code=204)
+@router.post("/auth/logout", status_code=204, responses=error_docs(400, 401))
 def logout(body: RefreshTokenRequest, user: Annotated[dict, Depends(auth.get_current_user)]):
     """Revoke the caller's refresh token. Returns 204 even if there was nothing to revoke.
 
@@ -176,7 +181,7 @@ def logout(body: RefreshTokenRequest, user: Annotated[dict, Depends(auth.get_cur
         )
 
 
-@router.get("/users/me", response_model=UserResponse)
+@router.get("/users/me", response_model=UserResponse, responses=error_docs(401))
 def me(user: Annotated[dict, Depends(auth.get_current_user)]):
     """Return the caller's own profile."""
     return user

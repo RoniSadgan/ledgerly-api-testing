@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import require_admin
 from app.db import DbText, get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 from app.money import format_cents, parse_amount
 from app.pagination import Page, PageSize
 from app.routes.accounts import (
@@ -72,7 +72,12 @@ def write_audit(conn, admin, action, account_id, details):
 # --- Changes to accounts ---
 
 
-@router.post("/accounts/{account_id}/deposit", status_code=201, response_model=TransactionResponse)
+@router.post(
+    "/accounts/{account_id}/deposit",
+    status_code=201,
+    response_model=TransactionResponse,
+    responses=error_docs(400, 401, 403, 404, 422),
+)
 def deposit(
     account_id: uuid.UUID, body: DepositRequest, admin: Annotated[dict, Depends(require_admin)]
 ):
@@ -128,13 +133,21 @@ def set_account_status(account_id, status, action, admin):
     return account_response(account)
 
 
-@router.post("/accounts/{account_id}/freeze", response_model=AccountResponse)
+@router.post(
+    "/accounts/{account_id}/freeze",
+    response_model=AccountResponse,
+    responses=error_docs(400, 401, 403, 404),
+)
 def freeze(account_id: uuid.UUID, admin: Annotated[dict, Depends(require_admin)]):
     """Freeze an account: no deposits (and later no transfers) until it is unfrozen."""
     return set_account_status(account_id, "frozen", "account.freeze", admin)
 
 
-@router.post("/accounts/{account_id}/unfreeze", response_model=AccountResponse)
+@router.post(
+    "/accounts/{account_id}/unfreeze",
+    response_model=AccountResponse,
+    responses=error_docs(400, 401, 403, 404),
+)
 def unfreeze(account_id: uuid.UUID, admin: Annotated[dict, Depends(require_admin)]):
     """Make a frozen account active again."""
     return set_account_status(account_id, "active", "account.unfreeze", admin)
@@ -143,7 +156,7 @@ def unfreeze(account_id: uuid.UUID, admin: Annotated[dict, Depends(require_admin
 # --- Lists ---
 
 
-@router.get("/users", response_model=UserPage)
+@router.get("/users", response_model=UserPage, responses=error_docs(400, 401, 403))
 def list_users(
     admin: Annotated[dict, Depends(require_admin)],
     page: Page = 1,
@@ -174,7 +187,7 @@ def list_users(
     return {"items": rows, "page": page, "page_size": page_size, "total": total["n"]}
 
 
-@router.get("/audit-log", response_model=AuditLogPage)
+@router.get("/audit-log", response_model=AuditLogPage, responses=error_docs(400, 401, 403))
 def audit_log(
     admin: Annotated[dict, Depends(require_admin)],
     page: Page = 1,

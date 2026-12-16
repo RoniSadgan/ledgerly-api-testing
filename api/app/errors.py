@@ -12,6 +12,7 @@ import logging
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("ledgerly")
@@ -23,6 +24,27 @@ HTTP_ERRORS = {
     404: ("NOT_FOUND", "The requested resource was not found."),
     405: ("METHOD_NOT_ALLOWED", "This method is not allowed for this URL."),
 }
+
+
+class ErrorDetail(BaseModel):
+    code: str
+    message: str
+    request_id: str
+
+
+class ErrorResponse(BaseModel):
+    """The error body, as a model. Only used to describe errors in the OpenAPI spec."""
+
+    error: ErrorDetail
+
+
+def error_docs(*statuses):
+    """Describe a route's possible errors in the OpenAPI spec, all with the standard body.
+
+    Use it on a route: @router.get("/accounts", responses=error_docs(401, 403))
+    Schemathesis (tests/contract) fails if the API answers with a status that is not listed.
+    """
+    return {status: {"model": ErrorResponse} for status in statuses}
 
 
 class ApiError(Exception):

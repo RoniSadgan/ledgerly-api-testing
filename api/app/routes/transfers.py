@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import get_current_user, require_customer
 from app.db import DbText, get_connection
-from app.errors import ApiError
+from app.errors import ApiError, error_docs
 from app.money import parse_amount
 from app.pagination import Page, PageLinks, PageSize, page_links
 from app.routes.accounts import TransactionResponse, transaction_response
@@ -51,7 +51,12 @@ class TransferPage(BaseModel):
     links: PageLinks
 
 
-@router.post("/transfers", status_code=201, response_model=TransactionResponse)
+@router.post(
+    "/transfers",
+    status_code=201,
+    response_model=TransactionResponse,
+    responses=error_docs(400, 401, 403, 404, 409, 422),
+)
 def create_transfer(
     body: TransferRequest,
     user: Annotated[dict, Depends(require_customer)],
@@ -204,7 +209,7 @@ def create_transfer(
     return transaction_response(transaction)
 
 
-@router.get("/transfers", response_model=TransferPage)
+@router.get("/transfers", response_model=TransferPage, responses=error_docs(400, 401, 403))
 def list_transfers(
     request: Request,
     user: Annotated[dict, Depends(require_customer)],
@@ -242,7 +247,11 @@ def list_transfers(
     }
 
 
-@router.get("/transfers/{transfer_id}", response_model=TransactionResponse)
+@router.get(
+    "/transfers/{transfer_id}",
+    response_model=TransactionResponse,
+    responses=error_docs(400, 401, 404),
+)
 def get_transfer(transfer_id: uuid.UUID, user: Annotated[dict, Depends(get_current_user)]):
     """One transfer. The sender, the receiver and admins can see it; for anyone else, 404."""
     with get_connection() as conn:
