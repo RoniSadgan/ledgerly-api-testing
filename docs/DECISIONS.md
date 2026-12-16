@@ -289,3 +289,28 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `check_page_links(response)` takes the whole httpx response and works out the expected links from `response.request.url`: same scheme, host and path, the same query parameters, only `page` changed. Two more helpers follow links: as the owner and another customer, and from the first page to the last. They have self-tests with fake responses and a fake client.
 - **Reason:** the test states its parameters once (in the request), so the check cannot disagree with what was sent. `read_history` runs the check on every history page, so all history tests also check the links.
 - **Not chosen:** passing the expected parameters to the checker as a second argument, or checking the links only in a few dedicated tests.
+
+## 49. The URL validator uses its own written-out list of blocked IP ranges
+
+- **Decision:** `app/url_validator.py` holds a list of the blocked ranges (private, loopback, link-local, unspecified; IPv4 and IPv6) and checks the IP against each one. `::ffff:127.0.0.1` is checked as the IPv4 address inside it. The checks run in a fixed order and the first failure gives the reason.
+- **Reason:** the list can be read and tested line by line, and each unit test checks the reason, so it proves which rule caught the URL. Python's `is_private` / `is_global` hide the list inside the library, and their results have changed between Python versions.
+- **Not chosen:** `ipaddress`'s `is_private` / `is_global` flags, or a third-party URL safety library.
+- **Known limitations:** other IPv6 forms that carry an IPv4 address (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) are not checked, and DNS is not looked up (entry 9).
+
+## 50. Number tricks and odd characters in the host are rejected, not decoded
+
+- **Decision:** if the last part of the host is a number (`2130706433`, `0x7f000001`, `127.1`, `0177.0.0.1`), the host must be a plain IPv4 address (four numbers 0-255, no leading zeros), or the URL is rejected. Hostnames may only use `a-z`, digits, dots and hyphens; international names must be sent in punycode (`xn--...`). `localhost`, `*.localhost` and `metadata.google.internal` are blocked in any letter case and with trailing dots.
+- **Reason:** HTTP libraries read all those number forms as `127.0.0.1`, and some turn full-width or `%`-encoded digits into normal ones. Rejecting every unusual form is shorter and safer than decoding each one the way every library would. No real domain ends in a number.
+- **Not chosen:** decoding the number forms into an IP and then checking it (more code, and one missed form is a bypass).
+
+## 51. Every URL rule gives 422 INVALID_WEBHOOK_URL, the length too
+
+- **Decision:** a `url` that is missing or not a string is 400 `VALIDATION_ERROR`. Any string that breaks a URL rule, including one longer than 2048 characters, is 422 `INVALID_WEBHOOK_URL` with the reason in the message. The database also refuses an empty URL or one over 2048 characters.
+- **Reason:** the plan's error table puts every URL rule under one 422 code, so a client finds the reason in one place. The length check runs first in the validator, so a long string is never parsed.
+- **Not chosen:** `max_length=2048` in the pydantic model, which would make the length alone a 400.
+
+## 52. At most 5 webhooks per user, checked with the user row locked
+
+- **Decision:** `POST /webhooks` locks the caller's `users` row (`SELECT ... FOR UPDATE`), counts their webhooks, and refuses a 6th with 422 `WEBHOOK_LIMIT_REACHED`. The same URL may be saved twice. Webhooks are for customers only (admins get 403); `DELETE` returns 204, and 404 for someone else's webhook.
+- **Reason:** without the lock, parallel requests could all count 4 and all insert. A concurrency test sends 20 requests at once; without the lock it failed every run (with 10 requests, only about 1 run in 3, so the test uses 20). Duplicates are harmless, so refusing them would be a rule with nothing to protect.
+- **Not chosen:** counting without a lock, or a 409 for the limit (the limit is a business rule, not a conflict with one existing row).
