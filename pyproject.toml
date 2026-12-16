@@ -11,9 +11,10 @@ src = ["api", "tests"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-# Lets tests write "from framework import ..." without installing anything.
-pythonpath = ["tests"]
+testpaths = ["tests", "api/tests"]
+# Lets tests write "from framework import ..." (tests/) and the API unit tests
+# write "from app import ..." (api/) without installing anything.
+pythonpath = ["tests", "api"]
 # --strict-markers: a typo in a marker name is an error, not a silently new marker.
 # --import-mode=importlib: two test files in different folders may have the same name.
 addopts = "--strict-markers --import-mode=importlib"
