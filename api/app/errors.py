@@ -27,13 +27,16 @@ class ApiError(Exception):
     """Raise this in a route to return an error. For example:
 
     raise ApiError(422, "INSUFFICIENT_FUNDS", "The account balance is too low for this transfer.")
+
+    headers: extra response headers, for example {"Retry-After": "30"} on a 429.
     """
 
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, headers=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.headers = headers
 
 
 def error_response(request, status, code, message, headers=None):
@@ -46,7 +49,7 @@ def error_response(request, status, code, message, headers=None):
 
 
 async def handle_api_error(request: Request, exc: ApiError):
-    return error_response(request, exc.status, exc.code, exc.message)
+    return error_response(request, exc.status, exc.code, exc.message, exc.headers)
 
 
 async def handle_http_error(request: Request, exc: StarletteHTTPException):

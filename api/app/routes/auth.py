@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app import auth
+from app import auth, rate_limit
 from app.db import get_connection
 from app.errors import ApiError
 
@@ -104,10 +104,22 @@ def register(body: RegisterRequest):
 @router.post("/auth/login", response_model=LoginResponse)
 def login(body: LoginRequest):
     """Check the email and password, and return an access token and a refresh token."""
+    email = body.email.lower()
+    # First the rate limit, before the password is checked: when the limit is reached,
+    # even the right password gets 429, so guessing on gives an attacker no answers.
+    # It counts unknown emails too, so a 429 does not tell which emails are registered.
+    seconds_to_wait = rate_limit.count_login_attempt(email)
+    if seconds_to_wait:
+        raise ApiError(
+            429,
+            "RATE_LIMITED",
+            "Too many login attempts for this email. Try again later.",
+            headers={"Retry-After": str(seconds_to_wait)},
+        )
+
     with get_connection() as conn:
         user = conn.execute(
-            "SELECT id, password_hash FROM users WHERE email = %s",
-            (body.email.lower(),),
+            "SELECT id, password_hash FROM users WHERE email = %s", (email,)
         ).fetchone()
         # The same error for an unknown email and a wrong password,
         # so the response does not tell which emails are registered.
