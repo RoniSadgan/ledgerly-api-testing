@@ -8,6 +8,7 @@ from framework import factories
 from framework.clients.accounts_client import AccountsClient
 from framework.clients.admin_client import AdminClient
 from framework.clients.auth_client import AuthClient
+from framework.clients.transfers_client import TransfersClient
 from framework.db import DbHelper
 from framework.http_client import BaseClient
 
@@ -50,6 +51,13 @@ def admin_client():
     admin_api = AdminClient()
     yield admin_api
     admin_api.close()
+
+
+@pytest.fixture(scope="session")
+def transfers_client():
+    transfers = TransfersClient()
+    yield transfers
+    transfers.close()
 
 
 @pytest.fixture(scope="session")
