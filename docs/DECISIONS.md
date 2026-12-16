@@ -1,0 +1,105 @@
+# Design decisions
+
+Each entry: the decision, the reason, and the alternative we did not pick.
+
+## 1. The API is as simple as possible; the depth is in the tests
+
+- **Decision:** the API only has what the original spec asked for, done the simplest way that can still be tested well.
+- **Reason:** this is a QA portfolio project. Every file must be easy to explain in an interview.
+- **Not chosen:** a more realistic backend (currency conversion, refunds, background workers).
+
+## 2. Store money as integer cents
+
+- **Decision:** amounts are `bigint` cents in the database and decimal strings (`"10.50"`) in the API.
+- **Reason:** floats cannot represent money exactly; integers make SQL sums exact.
+- **Not chosen:** floats in JSON, or `numeric` columns.
+
+## 3. Same-currency transfers only
+
+- **Decision:** a transfer between accounts with different currencies is rejected (`CURRENCY_MISMATCH`). There is no conversion.
+- **Reason:** keeps the ledger simple (one debit, one credit, same amount) and removes rounding logic from the API.
+- **Not chosen:** conversion with fixed rates, which needs extra ledger accounts to stay balanced.
+
+## 4. A simple ledger, no refunds
+
+- **Decision:** a transfer writes one debit and one credit row; a deposit writes one credit row. There are no refunds.
+- **Reason:** the ledger is what makes the SQL checks meaningful, and two rows per transfer is easy to explain.
+- **Not chosen:** refunds, and a full double-entry setup with system accounts.
+
+## 5. Plain SQL, no ORM, no migration tool
+
+- **Decision:** tables are defined in `api/schema.sql`; routes run plain SQL with psycopg.
+- **Reason:** a QA engineer who knows SQL can read every query, and the tests' SQL checks look the same.
+- **Not chosen:** SQLAlchemy and Alembic (more concepts to learn and explain).
+
+## 6. Other users' resources return 404, not 403
+
+- **Decision:** if a customer asks for an account or transfer that is not theirs, the API returns 404.
+- **Reason:** 403 would confirm the id exists.
+- **Not chosen:** 403 for "exists but not yours". 403 is still used when the role is wrong (customer calling an admin endpoint).
+
+## 7. UUID primary keys
+
+- **Decision:** users, accounts, transactions and webhooks use UUIDs.
+- **Reason:** ids cannot be guessed by counting. Access checks are still tested, because hard-to-guess ids are not a security control on their own.
+- **Not chosen:** integer ids.
+
+## 8. The test framework is black box
+
+- **Decision:** `tests/` never imports API code and has its own pydantic response models.
+- **Reason:** if the tests reused the API's models, a wrong model would pass its own tests.
+- **Not chosen:** sharing models between API and tests.
+
+## 9. Webhook URLs are stored, not called, and DNS is not looked up
+
+- **Decision:** the API validates and stores the URL only. The validator checks the URL text, not where the hostname points.
+- **Reason:** sending notifications is out of scope; DNS lookups make tests slow and flaky. A hostname that points to a private IP is a known limitation.
+- **Not chosen:** a delivery worker, and DNS checks at registration.
+
+## 10. Simple in-memory login rate limiter
+
+- **Decision:** max 5 login attempts per minute per email, counted in the API process.
+- **Reason:** the API runs as one process; no extra service needed.
+- **Not chosen:** Redis-based limiting, or limits on every endpoint.
+
+## 11. Status codes: 400 vs 422 vs 409
+
+- **Decision:** 400 for malformed input, 422 for business rule violations, 409 for conflicts with existing data.
+- **Reason:** tests and clients can tell "fix your request" apart from "the request is fine but not allowed".
+- **Not chosen:** FastAPI's default 422 for everything.
+
+## 12. Every test creates its own data
+
+- **Decision:** factories create new users and accounts through the API for each test. The database is not cleaned between tests.
+- **Reason:** tests are independent and can run in parallel and in random order.
+- **Not chosen:** shared seed data, or emptying tables between tests.
+
+## 13. Planted bugs: one switch file and plain if blocks
+
+- **Decision:** `api/app/bugs.py` reads `BUGGY_MODE` / `PLANTED_BUGS` once and exposes one constant per bug. Each bug in the code is a short, commented `if` block next to the correct code. The default is no bugs, and the normal CI workflow never turns them on.
+- **Reason:** easy to read side by side ("this is the bug, this is the correct code"), and bugs can be switched on one at a time to prove each is caught.
+- **Not chosen:** a separate buggy branch (drifts from the main code), decorators or monkeypatching (hard to explain), or mutation testing tools (random changes, not realistic bugs).
+
+## 14. Bugs are planted after the tests are written
+
+- **Decision:** tests are written from the API rules first; bugs are planted in a later phase.
+- **Reason:** tests written to catch known bugs would be tuned to them. An escaped bug shows a real gap.
+- **Not chosen:** planting each bug together with its feature.
+
+## 15. STD is generated from the tests
+
+- **Decision:** `scripts/generate_std.py` builds the test case table from test names, markers and docstrings.
+- **Reason:** a hand-written table of 400+ cases would go out of date after the first change.
+- **Not chosen:** writing STD.md by hand.
+
+## 16. Coverage: unit tests only, report without a gate
+
+- **Decision:** pytest-cov measures the API unit tests and prints a report. CI does not fail on the number.
+- **Reason:** the black-box tests call the API in another process, so measuring them needs extra setup. A gate on a partial number would be misleading.
+- **Not chosen:** measuring coverage inside the API container.
+
+## 17. No separate performance test
+
+- **Decision:** two simple response-time checks inside the normal suite, with a generous limit (1 second).
+- **Reason:** load testing is a different skill and was adding a phase without adding depth to the API tests.
+- **Not chosen:** a Locust load test.
