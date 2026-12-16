@@ -12,3 +12,9 @@ class AccountsClient(BaseClient):
 
     def get_one(self, token, account_id):
         return self.get(f"/accounts/{account_id}", token=token)
+
+    def balance(self, token, account_id):
+        """A shortcut for tests: only the balance string (like "10.50"), read as the given user."""
+        response = self.get_one(token, account_id)
+        assert response.status_code == 200, f"get account failed: {response.text}"
+        return response.json()["balance"]
