@@ -9,6 +9,16 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
+Phase 9: contract tests and response time. `tests/contract/test_openapi_contract.py` uses
+Schemathesis to read the API's OpenAPI spec (`/openapi.json`) and send generated requests to all
+21 operations. Every response must be documented in the spec and match its schema, with no
+500s, and invalid input must get a 4xx. A second test walks one real flow (login to logout) to
+check the success answers. The first run showed that the spec did not list the API's error
+responses; each route now lists them. It also found a real bug: a body that is not UTF-8 got the
+error code `HTTP_ERROR` (see `docs/qa/BUGS_FOUND.md`, now fixed).
+`tests/api/response_time` checks that a transfer and a history page of 100 rows each answer in
+under 1 second.
+
 Phase 8: security and permissions. Login is limited to 5 attempts per minute per email
 (`api/app/rate_limit.py`); the 6th gets 429 with a `Retry-After` header. New tests:
 
@@ -89,6 +99,7 @@ pytest                        # all tests
 pytest -m smoke               # only the quick "is it up" checks
 pytest -m db                  # only the SQL checks
 pytest -m concurrency         # only the parallel-request tests
+pytest -m contract            # only the Schemathesis contract tests
 pytest api/tests/unit         # only the API unit tests (no Docker needed)
 ```
 
