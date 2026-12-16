@@ -1,16 +1,17 @@
-"""Customer accounts: create, list, and get one."""
+"""Customer accounts: create, list, get one, and the transaction history of one account."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
 
 from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError
-from app.money import format_cents
+from app.money import format_cents, parse_amount
+from app.pagination import PageLinks, page_links
 
 router = APIRouter()
 
@@ -81,7 +82,7 @@ def get_account(account_id: uuid.UUID, user: Annotated[dict, Depends(get_current
     return account_response(row)
 
 
-# --- Transactions (deposits now; transfers and history use these too) ---
+# --- Transactions (used by deposits, transfers and the history) ---
 
 
 class TransactionResponse(BaseModel):
@@ -106,4 +107,113 @@ def transaction_response(row):
         "currency": row["currency"],
         "description": row["description"],
         "created_at": row["created_at"],
+    }
+
+
+class TransactionPage(BaseModel):
+    items: list[TransactionResponse]
+    page: int
+    page_size: int
+    total: int
+    links: PageLinks
+
+
+# --- Transaction history ---
+
+HistorySort = Literal["created_at", "-created_at", "amount", "-amount"]
+
+# The ORDER BY for each allowed sort value. The client picks one of these keys; its text
+# never goes into the SQL. id comes last, so rows with the same time or amount always
+# come in the same order, and paging does not skip or repeat them.
+ORDER_BY = {
+    "created_at": "created_at, id",
+    "-created_at": "created_at DESC, id DESC",
+    "amount": "amount_cents, id",
+    "-amount": "amount_cents DESC, id DESC",
+}
+
+
+def parse_amount_filter(name, text):
+    """min_amount or max_amount in cents, with the rules of a transfer amount. None if not sent."""
+    if text is None:
+        return None
+    try:
+        return parse_amount(text)
+    except ValueError as error:
+        raise ApiError(400, "VALIDATION_ERROR", f"Invalid request: {name}: {error}") from None
+
+
+@router.get("/accounts/{account_id}/transactions", response_model=TransactionPage)
+def account_history(
+    request: Request,
+    account_id: uuid.UUID,
+    user: Annotated[dict, Depends(get_current_user)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    direction: Literal["in", "out"] | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    min_amount: Annotated[str | None, Query(max_length=20)] = None,
+    max_amount: Annotated[str | None, Query(max_length=20)] = None,
+    sort: HistorySort = "-created_at",
+):
+    """Deposits and transfers of one account, sent and received. Owner and admins only.
+
+    direction: "in" (money entered: deposits and transfers received) or "out" (transfers sent).
+    from_date, to_date: UTC days, like 2026-12-31; both days are included.
+    min_amount, max_amount: like "10.50"; both ends are included.
+    """
+    # The request format first (400), before reading any data, like in create_transfer.
+    min_cents = parse_amount_filter("min_amount", min_amount)
+    max_cents = parse_amount_filter("max_amount", max_amount)
+    if from_date is not None and to_date is not None and from_date > to_date:
+        raise ApiError(400, "VALIDATION_ERROR", "Invalid request: from_date is after to_date.")
+    if min_cents is not None and max_cents is not None and min_cents > max_cents:
+        raise ApiError(400, "VALIDATION_ERROR", "Invalid request: min_amount is over max_amount.")
+
+    # Build the WHERE from fixed pieces of SQL (like the admin lists); values go in as parameters.
+    conditions = ["(from_account_id = %s OR to_account_id = %s)"]
+    params = [account_id, account_id]
+    if direction == "in":
+        conditions.append("to_account_id = %s")
+        params.append(account_id)
+    if direction == "out":
+        conditions.append("from_account_id = %s")
+        params.append(account_id)
+    # (created_at AT TIME ZONE 'UTC')::date is the UTC day the transaction happened.
+    if from_date is not None:
+        conditions.append("(created_at AT TIME ZONE 'UTC')::date >= %s")
+        params.append(from_date)
+    if to_date is not None:
+        conditions.append("(created_at AT TIME ZONE 'UTC')::date <= %s")
+        params.append(to_date)
+    if min_cents is not None:
+        conditions.append("amount_cents >= %s")
+        params.append(min_cents)
+    if max_cents is not None:
+        conditions.append("amount_cents <= %s")
+        params.append(max_cents)
+    where = " AND ".join(conditions)
+
+    with get_connection() as conn:
+        account = conn.execute("SELECT * FROM accounts WHERE id = %s", (account_id,)).fetchone()
+        if account is None or (user["role"] != "admin" and account["user_id"] != user["id"]):
+            raise ApiError(404, "NOT_FOUND", "Account not found.")
+        total = conn.execute(
+            f"SELECT count(*) AS n FROM transactions WHERE {where}", params
+        ).fetchone()
+        rows = conn.execute(
+            f"""
+            SELECT * FROM transactions WHERE {where}
+            ORDER BY {ORDER_BY[sort]}
+            LIMIT %s OFFSET %s
+            """,
+            [*params, page_size, (page - 1) * page_size],
+        ).fetchall()
+    return {
+        "items": [transaction_response(row) for row in rows],
+        "page": page,
+        "page_size": page_size,
+        "total": total["n"],
+        "links": page_links(request, page, page_size, total["n"]),
     }
