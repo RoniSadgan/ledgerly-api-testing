@@ -44,5 +44,63 @@ class DbHelper:
             (token_hash,),
         )
 
+    def get_account(self, account_id):
+        return self.query_one("SELECT * FROM accounts WHERE id = %s", (account_id,))
+
+    def get_transactions(self, account_id):
+        """Transactions where the account is the sender or the receiver, oldest first."""
+        return self.query_all(
+            "SELECT * FROM transactions WHERE %s IN (from_account_id, to_account_id) "
+            "ORDER BY created_at",
+            (account_id,),
+        )
+
+    def get_ledger_entries(self, account_id):
+        return self.query_all(
+            "SELECT * FROM ledger_entries WHERE account_id = %s ORDER BY id", (account_id,)
+        )
+
+    def get_audit_rows(self, account_id):
+        return self.query_all(
+            "SELECT * FROM audit_log WHERE account_id = %s ORDER BY id", (account_id,)
+        )
+
+    # --- Ledger checks over the whole database. Each returns the rows that break a rule,
+    # --- so an empty list means "all good". One SQL statement each, so they see one moment.
+
+    def accounts_where_balance_is_not_ledger_sum(self):
+        """Accounts whose balance_cents is not (their credits - their debits)."""
+        return self.query_all(
+            """
+            SELECT id, balance_cents, ledger_cents
+            FROM (
+                SELECT a.id, a.balance_cents,
+                       coalesce(sum(CASE WHEN l.direction = 'credit' THEN l.amount_cents
+                                         ELSE -l.amount_cents END), 0) AS ledger_cents
+                FROM accounts a
+                LEFT JOIN ledger_entries l ON l.account_id = a.id
+                GROUP BY a.id
+            ) per_account
+            WHERE balance_cents <> ledger_cents
+            """
+        )
+
+    def currencies_where_balances_are_not_deposits(self):
+        """Currencies where the sum of all balances is not the sum of all deposits.
+
+        Transfers only move money between accounts, so only deposits add money.
+        """
+        return self.query_all(
+            """
+            SELECT b.currency, b.balances, coalesce(d.deposits, 0) AS deposits
+            FROM (SELECT currency, sum(balance_cents) AS balances
+                  FROM accounts GROUP BY currency) b
+            LEFT JOIN (SELECT currency, sum(amount_cents) AS deposits
+                       FROM transactions WHERE type = 'deposit' GROUP BY currency) d
+                   ON d.currency = b.currency
+            WHERE b.balances <> coalesce(d.deposits, 0)
+            """
+        )
+
     def close(self):
         self.conn.close()

@@ -5,6 +5,8 @@ import logging
 import pytest
 
 from framework import factories
+from framework.clients.accounts_client import AccountsClient
+from framework.clients.admin_client import AdminClient
 from framework.clients.auth_client import AuthClient
 from framework.db import DbHelper
 from framework.http_client import BaseClient
@@ -36,16 +38,18 @@ def db():
     helper.close()
 
 
-@pytest.fixture
-def user(auth_client):
-    """A new customer, registered and logged in, for this test only."""
-    return factories.create_user(auth_client)
+@pytest.fixture(scope="session")
+def accounts_client():
+    accounts = AccountsClient()
+    yield accounts
+    accounts.close()
 
 
-@pytest.fixture
-def other_user(auth_client):
-    """A second new customer, for tests where two users must not see each other's data."""
-    return factories.create_user(auth_client)
+@pytest.fixture(scope="session")
+def admin_client():
+    admin_api = AdminClient()
+    yield admin_api
+    admin_api.close()
 
 
 @pytest.fixture(scope="session")
@@ -56,3 +60,21 @@ def admin(auth_client):
     which is longer than a full test run.
     """
     return factories.login_admin(auth_client)
+
+
+@pytest.fixture(scope="session")
+def factory(auth_client, accounts_client, admin_client, admin):
+    """Makes new users and accounts through the API. See framework/factories.py."""
+    return factories.DataFactory(auth_client, accounts_client, admin_client, admin)
+
+
+@pytest.fixture
+def user(factory):
+    """A new customer, registered and logged in, for this test only."""
+    return factory.user()
+
+
+@pytest.fixture
+def other_user(factory):
+    """A second new customer, for tests where two users must not see each other's data."""
+    return factory.user()
