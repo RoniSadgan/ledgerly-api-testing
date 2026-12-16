@@ -203,7 +203,7 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 ## 34. A deposit locks the account row
 
 - **Decision:** a deposit reads the account with `SELECT ... FOR UPDATE` before checking that it is not frozen.
-- **Reason:** without the lock, a freeze could happen between the check and the update, and money would go into a frozen account. Transfers use the same lock (plan, transfer rule 10).
+- **Reason:** without the lock, a freeze could happen between the check and the update, and money would go into a frozen account. Transfers use the same lock (plan, transfer rule 11).
 - **Not chosen:** no lock, with only the atomic `balance_cents = balance_cents + x` update.
 
 ## 35. The test data factory is a class
@@ -212,11 +212,11 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Reason:** a funded account needs the accounts client, the admin client and the admin's token; a class holds them once, so a test only writes `factory.funded_account(user, "100.00")`.
 - **Not chosen:** plain functions that take four or five clients as arguments in every test.
 
-## 36. Transfer rules are checked in the plan's order, in one function
+## 36. Transfer checks: request format first (400), then business rules (422), in one function
 
-- **Decision:** `create_transfer` checks the rules top to bottom in the order of the plan: owner, same account, amount, currency, frozen, balance, daily limit. So a bad amount to the same account gives `SAME_ACCOUNT`, not 400. Wrong JSON types (for example `"amount": 10.5`) and a missing `Idempotency-Key` are still 400 before any rule, because FastAPI rejects them before the function runs.
-- **Reason:** one place to read every rule, and one fixed order that tests can check (rule order tests in `test_transfer_rules.py`).
-- **Not chosen:** checking the amount before reading the accounts, which is slightly faster but splits the rules into two places.
+- **Decision:** `create_transfer` checks the request format first: wrong types, missing or unknown fields, the description length and a missing `Idempotency-Key` (pydantic and FastAPI, before the function runs), then the amount (`parse_amount`, the first line of the function). All of these give 400. Only then does it read the accounts and check the rules in the plan's order: owner (404), same account, currency, frozen, balance, daily limit (422). So a bad amount to the same account gives 400 `VALIDATION_ERROR`, not `SAME_ACCOUNT`.
+- **Reason:** this is entry 11: 400 means "fix your request", 422 means "the request is fine, but not allowed". A malformed request should get 400 whatever the accounts look like, so the format must be checked before any rule that reads data. All rules are still in one function, in a fixed order that tests check (rule order tests in `test_transfer_rules.py`).
+- **Not chosen:** checking the amount after the same-account rule (our first version). Then a bad amount could get 422 or 400 depending on the accounts, which breaks entry 11. Also not chosen: an amount type in the pydantic model, which would hide the amount rules inside the model.
 
 ## 37. Both accounts are locked in one query, in id order
 

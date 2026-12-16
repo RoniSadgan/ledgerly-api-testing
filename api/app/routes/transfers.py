@@ -47,8 +47,16 @@ def create_transfer(
     idempotency_key: Annotated[str, Header(min_length=1, max_length=64)],
 ):
     """Move money between two accounts with the same currency. Returns the transfer."""
+    # Rule 3: the request format comes first, before any business rule (400, not 422).
+    # Types, missing fields and the description length were already checked by
+    # TransferRequest. Here: more than 0, at most 2 decimals, at most 1,000,000.00.
+    try:
+        amount_cents = parse_amount(body.amount)
+    except ValueError as error:
+        raise ApiError(400, "VALIDATION_ERROR", f"Invalid request: amount: {error}") from None
+
     with get_connection() as conn:
-        # Rule 10: lock both account rows until this transaction ends. A second transfer
+        # Rule 11: lock both account rows until this transaction ends. A second transfer
         # from the same account waits here, and then sees the new balance.
         # ORDER BY id: every transfer locks the two rows in the same order, so two transfers
         # in opposite directions (A to B and B to A) cannot wait for each other forever.
@@ -60,40 +68,34 @@ def create_transfer(
         sender = accounts.get(body.from_account_id)
         receiver = accounts.get(body.to_account_id)
 
-        # Rule 2: the caller must own the sending account. Someone else's account
+        # Rule 4: the caller must own the sending account. Someone else's account
         # gets the same 404 as an account that does not exist.
         if sender is None or sender["user_id"] != user["id"]:
             raise ApiError(404, "NOT_FOUND", "Sending account not found.")
         if receiver is None:
             raise ApiError(404, "NOT_FOUND", "Receiving account not found.")
 
-        # Rule 3
+        # Rule 5
         if sender["id"] == receiver["id"]:
             raise ApiError(422, "SAME_ACCOUNT", "Cannot transfer to the same account.")
 
-        # Rule 4: more than 0, at most 2 decimals, at most 1,000,000.00.
-        try:
-            amount_cents = parse_amount(body.amount)
-        except ValueError as error:
-            raise ApiError(400, "VALIDATION_ERROR", f"Invalid request: amount: {error}") from None
-
-        # Rule 5
+        # Rule 6
         if sender["currency"] != receiver["currency"]:
             raise ApiError(422, "CURRENCY_MISMATCH", "Both accounts must have the same currency.")
 
-        # Rule 6
+        # Rule 7
         if sender["status"] == "frozen":
             raise ApiError(422, "ACCOUNT_FROZEN", "The sending account is frozen.")
         if receiver["status"] == "frozen":
             raise ApiError(422, "ACCOUNT_FROZEN", "The receiving account is frozen.")
 
-        # Rule 7: no overdraft.
+        # Rule 8: no overdraft.
         if sender["balance_cents"] < amount_cents:
             raise ApiError(
                 422, "INSUFFICIENT_FUNDS", "The account balance is too low for this transfer."
             )
 
-        # Rule 8: what this account already sent today (UTC), plus this transfer,
+        # Rule 9: what this account already sent today (UTC), plus this transfer,
         # may not go over the daily limit. Deposits and money received do not count.
         sent_today = conn.execute(
             """
