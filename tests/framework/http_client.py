@@ -18,12 +18,15 @@ class BaseClient:
     def __init__(self, base_url=config.BASE_URL):
         self.http = httpx.Client(base_url=base_url, timeout=10)
 
-    def request(self, method, path, **kwargs):
+    def request(self, method, path, token=None, **kwargs):
         """Send a request and return the response.
 
         It never raises on 4xx or 5xx: the tests check the status code themselves.
+        token: an access token, sent as "Authorization: Bearer <token>".
         kwargs go to httpx, for example json={...}, params={...}, headers={...}.
         """
+        if token is not None:
+            kwargs["headers"] = {**kwargs.get("headers", {}), "Authorization": f"Bearer {token}"}
         response = self.http.request(method, path, **kwargs)
         logger.info(
             "%s %s\nrequest body: %s\nresponse: %s %s",
