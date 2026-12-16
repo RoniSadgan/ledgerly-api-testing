@@ -38,3 +38,27 @@ def test_create_account_rejects_fields_the_client_must_not_set(accounts_client, 
 
     assert_error(response, 400, "VALIDATION_ERROR")
     assert accounts_client.list(user.access_token).json() == []
+
+
+@pytest.mark.parametrize(
+    "extra_field",
+    [{"currency": "EUR"}, {"type": "deposit"}, {"created_by": str(uuid.uuid4())}],
+    ids=["currency", "type", "created_by"],
+)
+def test_transfer_rejects_fields_the_client_must_not_set(
+    transfers_client, accounts_client, factory, user, other_user, extra_field
+):
+    """A transfer with a currency, type or author in the body returns 400 and moves nothing."""
+    sender = factory.funded_account(user, "10.00")
+    receiver = factory.account(other_user)
+    body = {"from_account_id": sender["id"], "to_account_id": receiver["id"], "amount": "1.00"}
+
+    response = transfers_client.post(
+        "/transfers",
+        token=user.access_token,
+        json={**body, **extra_field},
+        headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
+
+    assert_error(response, 400, "VALIDATION_ERROR")
+    assert accounts_client.balance(user.access_token, sender["id"]) == "10.00"
