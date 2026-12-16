@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict
 
+from app import bugs
 from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError, error_docs
@@ -86,7 +87,14 @@ def get_account(account_id: uuid.UUID, user: Annotated[dict, Depends(get_current
     """One account. The owner and admins can see it; for anyone else it does not exist (404)."""
     with get_connection() as conn:
         row = conn.execute("SELECT * FROM accounts WHERE id = %s", (account_id,)).fetchone()
-    if row is None or (user["role"] != "admin" and row["user_id"] != user["id"]):
+    if row is None:
+        raise ApiError(404, "NOT_FOUND", "Account not found.")
+    # PLANTED BUG B10: the owner is not checked, so any logged-in user can read any account.
+    if bugs.B10_ACCOUNT_OWNER_NOT_CHECKED:
+        may_see = True
+    else:
+        may_see = user["role"] == "admin" or row["user_id"] == user["id"]
+    if not may_see:
         raise ApiError(404, "NOT_FOUND", "Account not found.")
     return account_response(row)
 
@@ -208,9 +216,22 @@ def account_history(
         params.append(max_cents)
     where = " AND ".join(conditions)
 
+    # PLANTED BUG B15: from page 2 on, the offset is one too big, so one item is skipped.
+    if bugs.B15_HISTORY_PAGE_SKIPS_ONE and page > 1:
+        offset = (page - 1) * page_size + 1
+    else:
+        offset = (page - 1) * page_size
+
     with get_connection() as conn:
         account = conn.execute("SELECT * FROM accounts WHERE id = %s", (account_id,)).fetchone()
-        if account is None or (user["role"] != "admin" and account["user_id"] != user["id"]):
+        if account is None:
+            raise ApiError(404, "NOT_FOUND", "Account not found.")
+        # PLANTED BUG B11: the owner is not checked, so anyone can read any account's history.
+        if bugs.B11_HISTORY_OWNER_NOT_CHECKED:
+            may_see = True
+        else:
+            may_see = user["role"] == "admin" or account["user_id"] == user["id"]
+        if not may_see:
             raise ApiError(404, "NOT_FOUND", "Account not found.")
         total = conn.execute(
             f"SELECT count(*) AS n FROM transactions WHERE {where}", params
@@ -221,7 +242,7 @@ def account_history(
             ORDER BY {ORDER_BY[sort]}
             LIMIT %s OFFSET %s
             """,
-            [*params, page_size, (page - 1) * page_size],
+            [*params, page_size, offset],
         ).fetchall()
     return {
         "items": [transaction_response(row) for row in rows],
