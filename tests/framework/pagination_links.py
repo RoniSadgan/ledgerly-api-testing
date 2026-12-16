@@ -49,7 +49,8 @@ def check_link(name, link, sent_url, expected_page):
     assert all(len(values) == 1 for values in got_params.values()), (
         f"{name} link repeats a query parameter: {link}"
     )
-    expected = {key: values[0] for key, values in parse_qs(sent.query).items()}
+    sent_params = parse_qs(sent.query, keep_blank_values=True)
+    expected = {key: values[0] for key, values in sent_params.items()}
     expected["page"] = str(expected_page)
     got_single = {key: values[0] for key, values in got_params.items()}
     assert got_single == expected, f"{name} link has query {got_single}, expected {expected}"
