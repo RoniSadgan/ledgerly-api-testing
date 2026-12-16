@@ -158,9 +158,13 @@ def list_transfers(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Transfers the caller sent or received, newest first. Deposits are not listed."""
-    # The caller's account ids; a transfer is theirs if either side is one of them.
-    mine = "SELECT id FROM accounts WHERE user_id = %(user_id)s"
-    where = f"type = 'transfer' AND (from_account_id IN ({mine}) OR to_account_id IN ({mine}))"
+    # A transfer is the caller's if they own the sending or the receiving account.
+    # Fixed SQL text; the user id goes in as a query parameter, %(user_id)s.
+    where = """
+        type = 'transfer'
+        AND (from_account_id IN (SELECT id FROM accounts WHERE user_id = %(user_id)s)
+             OR to_account_id IN (SELECT id FROM accounts WHERE user_id = %(user_id)s))
+    """
     params = {"user_id": user["id"], "limit": page_size, "offset": (page - 1) * page_size}
 
     with get_connection() as conn:
