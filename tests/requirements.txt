@@ -7,3 +7,4 @@ pyjwt==2.15.1
 faker==40.69.0
 python-dotenv==1.2.4
 schemathesis==4.36.2
+allure-pytest==2.16.2
