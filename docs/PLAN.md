@@ -406,8 +406,10 @@ import os
 _all_on = os.getenv("BUGGY_MODE") == "1"
 _listed = os.getenv("PLANTED_BUGS", "").split(",")
 
+
 def _on(bug_id):
     return _all_on or bug_id in _listed
+
 
 B01_OVERDRAFT_OFF_BY_ONE = _on("B01")
 B02_DAILY_LIMIT_IGNORES_CURRENT = _on("B02")
