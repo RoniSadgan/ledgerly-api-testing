@@ -62,6 +62,7 @@ payments-api-testing/
 │   │   ├── errors.py             one error format for every failure
 │   │   ├── auth.py               password hashing, JWT create/verify, "who is calling"
 │   │   ├── money.py              turns "10.50" into 1050 cents and back
+│   │   ├── pagination.py         builds the next/prev/self links of a paginated list
 │   │   ├── url_validator.py      webhook URL checks (SSRF protection)
 │   │   ├── rate_limit.py         login rate limiter
 │   │   └── routes/               one file per area, with plain SQL queries:

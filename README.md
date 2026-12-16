@@ -9,10 +9,15 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 5: idempotency. On top of transfers (phase 4), a transfer sent again with the same
-`Idempotency-Key` and the same body returns the first transfer and charges nothing; the
-same key with a different body returns 409. Tests cover retries over HTTP, the
-`idempotency_keys` table in SQL, and many retries sent at the same moment.
+Phase 6: transaction history and pagination links. `GET /accounts/{id}/transactions` lists an
+account's deposits and transfers with paging, filters (direction, dates, amounts) and sorting.
+It and `GET /transfers` return `next`/`prev`/`self` links. A link checker in the test framework
+(`tests/framework/pagination_links.py`, with its own self-tests) checks every link the history
+tests see: right host, right page, filters and sort kept, and only the owner can open them.
+
+Phase 5 added idempotency: a transfer sent again with the same `Idempotency-Key` and the same
+body returns the first transfer and charges nothing; the same key with a different body
+returns 409.
 
 Phase 4 added transfers: every transfer rule (overdraft, daily limit, frozen accounts, same
 account, currency) has tests at its boundaries, SQL checks prove each transfer writes one
