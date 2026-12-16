@@ -1,4 +1,5 @@
-"""The next/prev/self links of a paginated list (the transfer list and the transaction history).
+"""Paging: the page and page_size parameters of every list, and the next/prev/self links
+of the transfer list and the transaction history.
 
 Example, for page 2 of 3 with page_size=20 and a filter:
 
@@ -9,7 +10,20 @@ Example, for page 2 of 3 with page_size=20 and a filter:
     }
 """
 
+from typing import Annotated
+
+from fastapi import Query
 from pydantic import BaseModel
+
+# The highest page number. Without a limit, a page like 10**18 made the OFFSET in the SQL
+# too big for PostgreSQL, and the API answered 500. With 100 items per page, 10,000 pages
+# are a million items, far more than any list here.
+MAX_PAGE = 10_000
+
+# Use these as the type of the page and page_size parameters of a list endpoint.
+# Outside these ranges the API answers 400 VALIDATION_ERROR.
+Page = Annotated[int, Query(ge=1, le=MAX_PAGE)]
+PageSize = Annotated[int, Query(ge=1, le=100)]
 
 
 class PageLinks(BaseModel):

@@ -11,7 +11,7 @@ from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError
 from app.money import format_cents, parse_amount
-from app.pagination import PageLinks, page_links
+from app.pagination import Page, PageLinks, PageSize, page_links
 
 router = APIRouter()
 
@@ -148,8 +148,8 @@ def account_history(
     request: Request,
     account_id: uuid.UUID,
     user: Annotated[dict, Depends(get_current_user)],
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Page = 1,
+    page_size: PageSize = 20,
     direction: Literal["in", "out"] | None = None,
     from_date: date | None = None,
     to_date: date | None = None,

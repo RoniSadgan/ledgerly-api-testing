@@ -10,14 +10,14 @@ import uuid
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, Query, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError
 from app.money import parse_amount
-from app.pagination import PageLinks, page_links
+from app.pagination import Page, PageLinks, PageSize, page_links
 from app.routes.accounts import TransactionResponse, transaction_response
 
 router = APIRouter()
@@ -208,8 +208,8 @@ def create_transfer(
 def list_transfers(
     request: Request,
     user: Annotated[dict, Depends(require_customer)],
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Page = 1,
+    page_size: PageSize = 20,
 ):
     """Transfers the caller sent or received, newest first. Deposits are not listed."""
     # A transfer is the caller's if they own the sending or the receiving account.

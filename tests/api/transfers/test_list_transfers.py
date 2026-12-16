@@ -92,11 +92,11 @@ def test_page_after_the_last_is_empty(transfers_client, factory, user, other_use
 
 @pytest.mark.parametrize(
     "params",
-    [{"page": 0}, {"page_size": 0}, {"page_size": 101}, {"page": "one"}],
-    ids=["page-0", "page-size-0", "page-size-101", "page-not-a-number"],
+    [{"page": 0}, {"page": 10_001}, {"page_size": 0}, {"page_size": 101}, {"page": "one"}],
+    ids=["page-0", "page-over-max-10000", "page-size-0", "page-size-101", "page-not-a-number"],
 )
 def test_list_rejects_bad_paging(transfers_client, user, params):
-    """Boundary: page must be 1 or more, page_size 1 to 100; otherwise 400."""
+    """Boundary: page must be 1 to 10,000, page_size 1 to 100; otherwise 400."""
     response = transfers_client.list(user.access_token, **params)
 
     assert_error(response, 400, "VALIDATION_ERROR")

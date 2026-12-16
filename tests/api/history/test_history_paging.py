@@ -105,11 +105,22 @@ def test_page_size_limits_are_accepted(read_history, deposit, factory, user, pag
     assert len(page.items) == min(page_size, 2)
 
 
+def test_last_allowed_page_is_accepted(read_history, factory, user):
+    """Boundary: page 10,000 (the maximum) is accepted and is an empty page past the end."""
+    account = factory.account(user)
+
+    page = read_history(user.access_token, account["id"], page=10_000)
+
+    assert page.page == 10_000
+    assert page.items == []
+
+
 @pytest.mark.parametrize(
     "params",
     [
         {"page": 0},
         {"page": -1},
+        {"page": 10_001},
         {"page_size": 0},
         {"page_size": 101},
         {"page": "two"},
@@ -118,6 +129,7 @@ def test_page_size_limits_are_accepted(read_history, deposit, factory, user, pag
     ids=[
         "page-0",
         "page-negative",
+        "page-over-max-10000",
         "page-size-0",
         "page-size-101",
         "page-text",
@@ -125,7 +137,7 @@ def test_page_size_limits_are_accepted(read_history, deposit, factory, user, pag
     ],
 )
 def test_bad_paging_is_rejected(accounts_client, factory, user, params):
-    """Boundary: page must be 1 or more and page_size 1 to 100, whole numbers; otherwise 400."""
+    """Boundary: page must be 1 to 10,000 and page_size 1 to 100, whole numbers; otherwise 400."""
     account = factory.account(user)
 
     response = accounts_client.history(user.access_token, account["id"], **params)

@@ -16,6 +16,7 @@ from app.auth import require_admin
 from app.db import get_connection
 from app.errors import ApiError
 from app.money import format_cents, parse_amount
+from app.pagination import Page, PageSize
 from app.routes.accounts import (
     AccountResponse,
     TransactionResponse,
@@ -145,8 +146,8 @@ def unfreeze(account_id: uuid.UUID, admin: Annotated[dict, Depends(require_admin
 @router.get("/users", response_model=UserPage)
 def list_users(
     admin: Annotated[dict, Depends(require_admin)],
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Page = 1,
+    page_size: PageSize = 20,
     email: Annotated[str | None, Query(max_length=254)] = None,
 ):
     """All users, newest first. email: only users whose email contains this text."""
@@ -176,8 +177,8 @@ def list_users(
 @router.get("/audit-log", response_model=AuditLogPage)
 def audit_log(
     admin: Annotated[dict, Depends(require_admin)],
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Page = 1,
+    page_size: PageSize = 20,
     action: AuditAction | None = None,
     account_id: uuid.UUID | None = None,
 ):
