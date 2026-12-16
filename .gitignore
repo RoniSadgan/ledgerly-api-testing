@@ -1,0 +1,21 @@
+# Local settings with real values (use .env.example as the template)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Reports
+allure-results/
+allure-report/
+.coverage
+htmlcov/
+
+# macOS
+.DS_Store
