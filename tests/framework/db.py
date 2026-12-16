@@ -87,6 +87,12 @@ class DbHelper:
             "SELECT * FROM idempotency_keys WHERE user_id = %s ORDER BY created_at", (user_id,)
         )
 
+    def get_webhooks(self, user_id):
+        """The webhooks saved for a user, oldest first."""
+        return self.query_all(
+            "SELECT * FROM webhooks WHERE user_id = %s ORDER BY created_at, id", (user_id,)
+        )
+
     def get_audit_rows(self, account_id):
         return self.query_all(
             "SELECT * FROM audit_log WHERE account_id = %s ORDER BY id", (account_id,)

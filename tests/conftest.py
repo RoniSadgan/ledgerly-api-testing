@@ -9,6 +9,7 @@ from framework.clients.accounts_client import AccountsClient
 from framework.clients.admin_client import AdminClient
 from framework.clients.auth_client import AuthClient
 from framework.clients.transfers_client import TransfersClient
+from framework.clients.webhooks_client import WebhooksClient
 from framework.db import DbHelper
 from framework.http_client import BaseClient
 
@@ -58,6 +59,13 @@ def transfers_client():
     transfers = TransfersClient()
     yield transfers
     transfers.close()
+
+
+@pytest.fixture(scope="session")
+def webhooks_client():
+    webhooks = WebhooksClient()
+    yield webhooks
+    webhooks.close()
 
 
 @pytest.fixture(scope="session")
