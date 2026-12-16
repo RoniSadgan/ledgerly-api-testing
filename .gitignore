@@ -20,3 +20,6 @@ htmlcov/
 
 # macOS
 .DS_Store
+
+# Output of scripts/check_planted_bugs.py
+planted-bugs-results/
