@@ -8,10 +8,10 @@ database transaction: if any rule fails, nothing is written.
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.auth import require_customer
+from app.auth import get_current_user, require_customer
 from app.db import get_connection
 from app.errors import ApiError
 from app.money import parse_amount
@@ -29,6 +29,13 @@ class TransferRequest(BaseModel):
     # A string, not a number: "10.50" is exact, the float 10.50 is not.
     amount: str = Field(max_length=20)
     description: str | None = Field(default=None, max_length=140)
+
+
+class TransferPage(BaseModel):
+    items: list[TransactionResponse]
+    page: int
+    page_size: int
+    total: int
 
 
 @router.post("/transfers", status_code=201, response_model=TransactionResponse)
@@ -142,3 +149,53 @@ def create_transfer(
             (amount_cents, receiver["id"]),
         )
     return transaction_response(transaction)
+
+
+@router.get("/transfers", response_model=TransferPage)
+def list_transfers(
+    user: Annotated[dict, Depends(require_customer)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+):
+    """Transfers the caller sent or received, newest first. Deposits are not listed."""
+    # The caller's account ids; a transfer is theirs if either side is one of them.
+    mine = "SELECT id FROM accounts WHERE user_id = %(user_id)s"
+    where = f"type = 'transfer' AND (from_account_id IN ({mine}) OR to_account_id IN ({mine}))"
+    params = {"user_id": user["id"], "limit": page_size, "offset": (page - 1) * page_size}
+
+    with get_connection() as conn:
+        total = conn.execute(
+            f"SELECT count(*) AS n FROM transactions WHERE {where}", params
+        ).fetchone()
+        rows = conn.execute(
+            f"""
+            SELECT * FROM transactions WHERE {where}
+            ORDER BY created_at DESC, id
+            LIMIT %(limit)s OFFSET %(offset)s
+            """,
+            params,
+        ).fetchall()
+    items = [transaction_response(row) for row in rows]
+    return {"items": items, "page": page, "page_size": page_size, "total": total["n"]}
+
+
+@router.get("/transfers/{transfer_id}", response_model=TransactionResponse)
+def get_transfer(transfer_id: uuid.UUID, user: Annotated[dict, Depends(get_current_user)]):
+    """One transfer. The sender, the receiver and admins can see it; for anyone else, 404."""
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT t.*, sender.user_id AS sender_user_id, receiver.user_id AS receiver_user_id
+            FROM transactions t
+            JOIN accounts sender ON sender.id = t.from_account_id
+            JOIN accounts receiver ON receiver.id = t.to_account_id
+            WHERE t.id = %s AND t.type = 'transfer'
+            """,
+            (transfer_id,),
+        ).fetchone()
+    if row is None:
+        raise ApiError(404, "NOT_FOUND", "Transfer not found.")
+    parties = (row["sender_user_id"], row["receiver_user_id"])
+    if user["role"] != "admin" and user["id"] not in parties:
+        raise ApiError(404, "NOT_FOUND", "Transfer not found.")
+    return transaction_response(row)
