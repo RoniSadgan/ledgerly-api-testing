@@ -26,6 +26,10 @@ DATABASE_URL = os.getenv(
     ),
 )
 
+# The key the API signs access tokens with. The JWT security tests use it to build tokens
+# that are signed correctly but wrong in one other way (for example, expired).
+JWT_SECRET = os.environ["JWT_SECRET"]
+
 # The admin user that the API creates at startup.
 ADMIN_EMAIL = os.environ["ADMIN_EMAIL"]
 ADMIN_PASSWORD = os.environ["ADMIN_PASSWORD"]
