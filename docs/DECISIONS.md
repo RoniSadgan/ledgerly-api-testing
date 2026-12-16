@@ -314,3 +314,34 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `POST /webhooks` locks the caller's `users` row (`SELECT ... FOR UPDATE`), counts their webhooks, and refuses a 6th with 422 `WEBHOOK_LIMIT_REACHED`. The same URL may be saved twice. Webhooks are for customers only (admins get 403); `DELETE` returns 204, and 404 for someone else's webhook.
 - **Reason:** without the lock, parallel requests could all count 4 and all insert. A concurrency test sends 20 requests at once; without the lock it failed every run (with 10 requests, only about 1 run in 3, so the test uses 20). Duplicates are harmless, so refusing them would be a rule with nothing to protect.
 - **Not chosen:** counting without a lock, or a 409 for the limit (the limit is a business rule, not a conflict with one existing row).
+
+## 53. The login rate limit counts every attempt, before the password check, under a lock
+
+- **Decision:** `app/rate_limit.py` keeps the times of each email's login attempts in memory. Every attempt counts, successful ones too; a 6th attempt within 60 seconds gets 429 `RATE_LIMITED` with `Retry-After` (seconds until the oldest attempt is a minute old, rounded up). Refused attempts are not counted. The check runs before the password check, so while limited even the right password gets 429. Unknown emails are limited the same way, and the email is lowercased first, like in login. A malformed login body (400) is not counted.
+- **Reason:** "5 attempts per minute" is easy to state and test. Counting and checking in one step under a `threading.Lock` makes 20 parallel attempts let exactly 5 through (a concurrency test checks this). If the limit came after the password check, an attacker could keep guessing and spot the one 200. Limiting unknown emails too means a 429 does not show which emails exist. The waiting itself is tested in unit tests that pass their own clock time, so no test waits a minute.
+- **Not chosen:** counting only failed attempts (the count would be written after the slow bcrypt check, so parallel guesses could all pass the check first), and a limit per IP address.
+- **Known limitations:** anyone can lock a user out of login for a minute by sending 5 attempts with their email. The counts are lost when the API restarts, work only with one API process, and the table of emails is never cleaned. The test run logs the admin in once (the `admin` fixture), so it stays under the limit.
+
+## 54. The role matrix checks the "no" cells; the "yes" cells are in the functional tests
+
+- **Decision:** `tests/authz/test_role_matrix.py` has one table of the 17 endpoints that need a token and who may call each one (any user, customers only, admins only). From it, three tests check: no token gives 401, a customer on an admin endpoint gets 403 (even on their own account), an admin on a customer endpoint gets 403. The 20 older tests that checked single cells were removed.
+- **Reason:** one table shows the whole permission model at a glance, and a new endpoint is one new line. The allowed cells are already checked by every functional test (a customer making a transfer, an admin depositing), so repeating them would be padding.
+- **Not chosen:** a full matrix with the allowed cells too, or keeping the single-cell tests next to the matrix.
+
+## 55. The JWT tests know the signing key
+
+- **Decision:** the tests read `JWT_SECRET` from `.env`, like the API. `tests/framework/tokens.py` builds tokens that are correctly signed but wrong in one way (expired, no `sub`, no `exp`, an unknown user, HS512), plus the attacks that need no key (another key, `alg: none`, an edited payload, the signature cut off). A control test first checks that a token built by the tests is accepted.
+- **Reason:** without the key, every forged token fails on its signature first, so the expiry and claim checks behind it could never be reached. The control test proves that a 401 comes from the one thing each test changed, not from a broken builder. A signed token with `"role": "admin"` still gets 403, which shows the API reads the role from the database.
+- **Not chosen:** only testing tokens an attacker could make (no key), or a test-only endpoint in the API that issues special tokens.
+
+## 56. Page numbers go up to 10,000
+
+- **Decision:** on every list, `page` is 1 to 10,000 and `page_size` 1 to 100 (`Page` and `PageSize` in `app/pagination.py`). Anything else is 400 `VALIDATION_ERROR`.
+- **Reason:** with no upper limit, `page=10**18` made the SQL `OFFSET` too big for PostgreSQL and the API answered 500 (bug 2 in `docs/qa/BUGS_FOUND.md`). 10,000 pages of 100 is a million items, far more than any list here. One shared definition keeps the four lists the same.
+- **Not chosen:** catching the database error and answering 400, which would also turn real bugs into "client errors".
+
+## 57. Text with a NUL character is refused at the door
+
+- **Decision:** client text that is saved or searched in the database (register email and name, login email, transfer description, the admin's user search) has the type `DbText` (`app/db.py`), which refuses the NUL character (`\u0000`) with 400. The webhook URL already refuses it in the URL validator. Text that is only hashed (passwords, refresh tokens) may contain it.
+- **Reason:** PostgreSQL cannot store NUL in text, so psycopg raised an error and the API answered 500 (bug 3 in `docs/qa/BUGS_FOUND.md`). Checking the input before any SQL gives the client a clear 400.
+- **Not chosen:** removing NUL characters silently (the saved text would differ from what was sent), or turning every psycopg `DataError` into 400 (it would hide real bugs).

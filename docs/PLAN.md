@@ -58,17 +58,18 @@ payments-api-testing/
 │   │   ├── main.py               creates the app, registers routes and error handlers
 │   │   ├── config.py             settings read from environment variables
 │   │   ├── bugs.py               the planted bug switches (one line per bug)
-│   │   ├── db.py                 opens a database connection
+│   │   ├── db.py                 opens a database connection; DbText refuses NUL in text
 │   │   ├── errors.py             one error format for every failure
 │   │   ├── auth.py               password hashing, JWT create/verify, "who is calling"
 │   │   ├── money.py              turns "10.50" into 1050 cents and back
-│   │   ├── pagination.py         builds the next/prev/self links of a paginated list
+│   │   ├── pagination.py         page limits, and the next/prev/self links of a list
 │   │   ├── url_validator.py      webhook URL checks (SSRF protection)
 │   │   ├── rate_limit.py         login rate limiter
 │   │   └── routes/               one file per area, with plain SQL queries:
 │   │                             health, auth, accounts, transfers, webhooks, admin
 │   └── tests/
-│       └── unit/                 fast tests of money.py, url_validator.py, auth.py
+│       └── unit/                 fast tests of money.py, url_validator.py, auth.py,
+│                                 rate_limit.py, and the 500 handler in errors.py
 │
 ├── tests/                        the test framework (black box)
 │   ├── requirements.txt
@@ -300,7 +301,7 @@ Roles: **public** (no token), **customer**, **admin**, **owner** (the customer w
 
 **Transaction history** (`GET /accounts/{id}/transactions`):
 
-- Pagination: `page` (from 1), `page_size` (1-100, default 20).
+- Pagination: `page` (1-10,000), `page_size` (1-100, default 20). The same limits apply to every list.
 - Filters: `direction` (`in`, `out`), `from_date`, `to_date`, `min_amount`, `max_amount`.
 - Sorting: `sort=created_at`, `-created_at` (default), `amount`, `-amount`. Any other value gives 400.
 - Response: `{ "items": [...], "page": 1, "page_size": 20, "total": 57, "links": { "self": ..., "next": ..., "prev": ... } }`.
