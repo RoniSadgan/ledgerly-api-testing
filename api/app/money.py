@@ -7,6 +7,8 @@ whole numbers of cents, so sums are always exact (floats are not).
 import re
 from decimal import Decimal
 
+from app import bugs
+
 MAX_AMOUNT_CENTS = 100_000_000  # 1,000,000.00
 
 # Digits, then optionally a dot and 1 or 2 digits. A minus sign is allowed here so that
@@ -25,7 +27,12 @@ def parse_amount(text):
         raise ValueError("must be a number with at most 2 decimals, like 10.50")
     # Decimal is exact; with at most 2 decimals, times 100 is always a whole number.
     cents = int(Decimal(text) * 100)
-    if cents <= 0:
+    # PLANTED BUG B04: the check is "< 0" instead of "<= 0", so 0 is accepted.
+    if bugs.B04_ZERO_AMOUNT_ALLOWED:
+        too_small = cents < 0
+    else:
+        too_small = cents <= 0
+    if too_small:
         raise ValueError("must be greater than 0")
     if cents > MAX_AMOUNT_CENTS:
         raise ValueError("must be at most 1000000.00")

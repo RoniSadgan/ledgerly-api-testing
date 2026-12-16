@@ -10,9 +10,10 @@ import uuid
 from typing import Annotated
 
 import psycopg
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from app import bugs
 from app.auth import get_current_user, require_customer
 from app.db import DbText, get_connection
 from app.errors import ApiError, error_docs
@@ -59,6 +60,7 @@ class TransferPage(BaseModel):
 )
 def create_transfer(
     body: TransferRequest,
+    response: Response,
     user: Annotated[dict, Depends(require_customer)],
     # Rule 1: the header is required (a missing one gives 400 VALIDATION_ERROR).
     # Admins get 403 from require_customer (rule 2).
@@ -116,7 +118,12 @@ def create_transfer(
             raise ApiError(404, "NOT_FOUND", "Receiving account not found.")
 
         # Rule 6
-        if sender["id"] == receiver["id"]:
+        # PLANTED BUG B03: the same-account check is missing.
+        if bugs.B03_SAME_ACCOUNT_ALLOWED:
+            is_same_account = False
+        else:
+            is_same_account = sender["id"] == receiver["id"]
+        if is_same_account:
             raise ApiError(422, "SAME_ACCOUNT", "Cannot transfer to the same account.")
 
         # Rule 7
@@ -130,7 +137,12 @@ def create_transfer(
             raise ApiError(422, "ACCOUNT_FROZEN", "The receiving account is frozen.")
 
         # Rule 9: no overdraft.
-        if sender["balance_cents"] < amount_cents:
+        # PLANTED BUG B01: the overdraft check is off by one cent.
+        if bugs.B01_OVERDRAFT_OFF_BY_ONE:
+            has_enough = sender["balance_cents"] + 1 >= amount_cents
+        else:
+            has_enough = sender["balance_cents"] >= amount_cents
+        if not has_enough:
             raise ApiError(
                 422, "INSUFFICIENT_FUNDS", "The account balance is too low for this transfer."
             )
@@ -145,7 +157,12 @@ def create_transfer(
             """,
             (sender["id"],),
         ).fetchone()["cents"]
-        if sent_today + amount_cents > DAILY_LIMIT_CENTS:
+        # PLANTED BUG B02: only what was already sent is checked, not this transfer too.
+        if bugs.B02_DAILY_LIMIT_IGNORES_CURRENT:
+            over_limit = sent_today > DAILY_LIMIT_CENTS
+        else:
+            over_limit = sent_today + amount_cents > DAILY_LIMIT_CENTS
+        if over_limit:
             raise ApiError(
                 422, "DAILY_LIMIT_EXCEEDED", "This transfer would go over the daily limit."
             )
@@ -175,13 +192,17 @@ def create_transfer(
             """,
             (transaction["id"], sender["id"], amount_cents),
         )
-        conn.execute(
-            """
-            INSERT INTO ledger_entries (transaction_id, account_id, direction, amount_cents)
-            VALUES (%s, %s, 'credit', %s)
-            """,
-            (transaction["id"], receiver["id"], amount_cents),
-        )
+        # PLANTED BUG B13: the credit row is not written (the balances are still updated).
+        if bugs.B13_CREDIT_LEDGER_ROW_MISSING:
+            pass
+        else:
+            conn.execute(
+                """
+                INSERT INTO ledger_entries (transaction_id, account_id, direction, amount_cents)
+                VALUES (%s, %s, 'credit', %s)
+                """,
+                (transaction["id"], receiver["id"], amount_cents),
+            )
         conn.execute(
             "UPDATE accounts SET balance_cents = balance_cents - %s WHERE id = %s",
             (amount_cents, sender["id"]),
@@ -194,18 +215,27 @@ def create_transfer(
         # The primary key (user_id, key) is the last safety net: if the same key arrives
         # at the same moment with a different sending account, the second insert fails,
         # and its whole transfer is rolled back.
-        try:
-            conn.execute(
-                """
-                INSERT INTO idempotency_keys (user_id, key, request_hash, transaction_id)
-                VALUES (%s, %s, %s, %s)
-                """,
-                (user["id"], idempotency_key, request_hash(body), transaction["id"]),
-            )
-        except psycopg.errors.UniqueViolation:
-            raise ApiError(
-                409, "IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was used for another transfer."
-            ) from None
+        # PLANTED BUG B12: the key is not saved, so a retry is not recognized and charges again.
+        if bugs.B12_IDEMPOTENCY_KEY_NOT_SAVED:
+            pass
+        else:
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO idempotency_keys (user_id, key, request_hash, transaction_id)
+                    VALUES (%s, %s, %s, %s)
+                    """,
+                    (user["id"], idempotency_key, request_hash(body), transaction["id"]),
+                )
+            except psycopg.errors.UniqueViolation:
+                raise ApiError(
+                    409,
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "This Idempotency-Key was used for another transfer.",
+                ) from None
+    # PLANTED BUG B05: a new transfer gets 200 instead of 201 Created.
+    if bugs.B05_TRANSFER_RETURNS_200:
+        response.status_code = 200
     return transaction_response(transaction)
 
 
