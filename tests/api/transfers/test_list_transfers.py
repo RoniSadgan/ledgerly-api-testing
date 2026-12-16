@@ -1,7 +1,7 @@
 """GET /transfers and GET /transfers/{id}, as the sender or the receiver.
 
 Who may NOT see a transfer is tested in tests/authz/test_transfer_access.py.
-The next/prev links of the list are tested with the history links in a later phase.
+The links are checked with the pagination link checker (framework/pagination_links.py).
 """
 
 import uuid
@@ -9,6 +9,7 @@ import uuid
 import pytest
 
 from framework.assertions import assert_error
+from framework.pagination_links import check_page_links
 from framework.schemas.accounts import Transaction
 from framework.schemas.transfers import TransferPage
 
@@ -107,6 +108,51 @@ def test_page_size_of_100_is_accepted(transfers_client, user):
 
     assert response.status_code == 200
     assert response.json()["page_size"] == 100
+
+
+# --- Links ---
+
+
+@pytest.fixture
+def three_transfers(factory, transfers_client, user, other_user):
+    """The user sends three transfers (1.00, 2.00, 3.00) to the other user."""
+    sender = factory.funded_account(user, "10.00")
+    receiver = factory.account(other_user)
+    for amount in ["1.00", "2.00", "3.00"]:
+        response = transfers_client.create(user.access_token, sender["id"], receiver["id"], amount)
+        assert response.status_code == 201, response.text
+
+
+@pytest.mark.parametrize("page", [1, 2, 3], ids=["first", "middle", "last"])
+def test_list_links(transfers_client, three_transfers, user, page):
+    """The list has correct self/next/prev links on the first, a middle and the last page."""
+    response = transfers_client.list(user.access_token, page=page, page_size=1)
+
+    assert response.status_code == 200
+    check_page_links(response)
+
+
+def test_following_next_gives_the_next_page(transfers_client, three_transfers, user):
+    """Following next from page 1 gives page 2 with the oldest transfer."""
+    first = transfers_client.list(user.access_token, page_size=2).json()
+
+    second = transfers_client.get(first["links"]["next"], token=user.access_token).json()
+
+    assert second["page"] == 2
+    assert [item["amount"] for item in second["items"]] == ["1.00"]
+
+
+def test_next_link_does_not_carry_the_user(transfers_client, factory, three_transfers, user):
+    """A customer with no transfers who opens the user's next link gets their own empty list."""
+    next_link = transfers_client.list(user.access_token, page_size=2).json()["links"]["next"]
+    stranger = factory.user()
+
+    response = transfers_client.get(next_link, token=stranger.access_token)
+
+    assert response.status_code == 200
+    page = TransferPage.model_validate(response.json())
+    assert page.items == []
+    assert page.total == 0
 
 
 # --- One transfer ---
