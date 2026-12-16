@@ -9,10 +9,14 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 3: accounts and admin. On top of auth (phase 2), customers can open one account per
-currency, and an admin can deposit money, freeze and unfreeze accounts, list users and read the
-audit log. Every deposit writes a ledger row, and SQL checks prove that every balance equals its
-ledger.
+Phase 4: transfers. On top of accounts and admin (phase 3), a customer can send money to
+another customer's account in the same currency, and list and read their transfers. Every
+transfer rule (overdraft, daily limit, frozen accounts, same account, currency) has tests at
+its boundaries. SQL checks prove each transfer writes one debit and one credit, and
+concurrency tests prove parallel transfers cannot overdraw an account.
+
+A transfer needs an `Idempotency-Key` header. Replaying a request with the same key comes
+in phase 5.
 
 ## Setting up Python
 
@@ -58,6 +62,7 @@ Start the API first (see above), then:
 pytest                        # all tests
 pytest -m smoke               # only the quick "is it up" checks
 pytest -m db                  # only the SQL checks
+pytest -m concurrency         # only the parallel-request tests
 pytest api/tests/unit         # only the API unit tests (no Docker needed)
 ```
 
