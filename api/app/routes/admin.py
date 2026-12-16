@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import require_admin
-from app.db import get_connection
+from app.db import DbText, get_connection
 from app.errors import ApiError
 from app.money import format_cents, parse_amount
 from app.pagination import Page, PageSize
@@ -148,7 +148,7 @@ def list_users(
     admin: Annotated[dict, Depends(require_admin)],
     page: Page = 1,
     page_size: PageSize = 20,
-    email: Annotated[str | None, Query(max_length=254)] = None,
+    email: Annotated[DbText | None, Query(max_length=254)] = None,
 ):
     """All users, newest first. email: only users whose email contains this text."""
     # Build the WHERE from fixed pieces of SQL; the values always go in as query parameters.

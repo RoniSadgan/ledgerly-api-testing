@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import auth, rate_limit
-from app.db import get_connection
+from app.db import DbText, get_connection
 from app.errors import ApiError
 
 router = APIRouter()
@@ -23,14 +23,14 @@ EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str = Field(max_length=254)
+    email: DbText = Field(max_length=254)
     password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=1, max_length=100)
+    full_name: DbText = Field(min_length=1, max_length=100)
 
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    email: str
+    email: DbText
     password: str
 
 

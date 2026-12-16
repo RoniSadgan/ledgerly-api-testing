@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.auth import get_current_user, require_customer
-from app.db import get_connection
+from app.db import DbText, get_connection
 from app.errors import ApiError
 from app.money import parse_amount
 from app.pagination import Page, PageLinks, PageSize, page_links
@@ -31,7 +31,7 @@ class TransferRequest(BaseModel):
     to_account_id: uuid.UUID
     # A string, not a number: "10.50" is exact, the float 10.50 is not.
     amount: str = Field(max_length=20)
-    description: str | None = Field(default=None, max_length=140)
+    description: DbText | None = Field(default=None, max_length=140)
 
 
 def request_hash(body):
