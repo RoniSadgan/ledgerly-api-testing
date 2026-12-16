@@ -5,9 +5,11 @@ All transfer rules are in create_transfer, top to bottom, in the order they are 
 database transaction: if any rule fails, nothing is written.
 """
 
+import hashlib
 import uuid
 from typing import Annotated
 
+import psycopg
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -29,6 +31,15 @@ class TransferRequest(BaseModel):
     # A string, not a number: "10.50" is exact, the float 10.50 is not.
     amount: str = Field(max_length=20)
     description: str | None = Field(default=None, max_length=140)
+
+
+def request_hash(body):
+    """SHA-256 of the transfer request, to tell whether a retry sent the same body.
+
+    It hashes the parsed body, not the raw bytes, so spaces and the order of the JSON keys
+    do not matter. Every value does: "10.5" and "10.50" are different requests.
+    """
+    return hashlib.sha256(body.model_dump_json().encode()).hexdigest()
 
 
 class TransferPage(BaseModel):
@@ -57,7 +68,7 @@ def create_transfer(
 
     with get_connection() as conn:
         # Rule 11: lock both account rows until this transaction ends. A second transfer
-        # from the same account waits here, and then sees the new balance.
+        # from the same account waits here, and then sees the new balance (and the new key).
         # ORDER BY id: every transfer locks the two rows in the same order, so two transfers
         # in opposite directions (A to B and B to A) cannot wait for each other forever.
         rows = conn.execute(
@@ -68,34 +79,56 @@ def create_transfer(
         sender = accounts.get(body.from_account_id)
         receiver = accounts.get(body.to_account_id)
 
-        # Rule 4: the caller must own the sending account. Someone else's account
+        # Rule 4: the same Idempotency-Key from the same user means a retry. Same body:
+        # return the first transfer again and charge nothing. Other body: 409.
+        # This comes before the business rules: a retry must not run them again (for
+        # example, the balance is lower now, because the first transfer went through).
+        # Two retries at the same moment have the same sending account, so the second
+        # one waits for the lock above, and then finds the key saved by the first one.
+        saved = conn.execute(
+            "SELECT * FROM idempotency_keys WHERE user_id = %s AND key = %s",
+            (user["id"], idempotency_key),
+        ).fetchone()
+        if saved is not None:
+            if saved["request_hash"] != request_hash(body):
+                raise ApiError(
+                    409,
+                    "IDEMPOTENCY_KEY_REUSED",
+                    "This Idempotency-Key was used for another transfer.",
+                )
+            first_transfer = conn.execute(
+                "SELECT * FROM transactions WHERE id = %s", (saved["transaction_id"],)
+            ).fetchone()
+            return transaction_response(first_transfer)
+
+        # Rule 5: the caller must own the sending account. Someone else's account
         # gets the same 404 as an account that does not exist.
         if sender is None or sender["user_id"] != user["id"]:
             raise ApiError(404, "NOT_FOUND", "Sending account not found.")
         if receiver is None:
             raise ApiError(404, "NOT_FOUND", "Receiving account not found.")
 
-        # Rule 5
+        # Rule 6
         if sender["id"] == receiver["id"]:
             raise ApiError(422, "SAME_ACCOUNT", "Cannot transfer to the same account.")
 
-        # Rule 6
+        # Rule 7
         if sender["currency"] != receiver["currency"]:
             raise ApiError(422, "CURRENCY_MISMATCH", "Both accounts must have the same currency.")
 
-        # Rule 7
+        # Rule 8
         if sender["status"] == "frozen":
             raise ApiError(422, "ACCOUNT_FROZEN", "The sending account is frozen.")
         if receiver["status"] == "frozen":
             raise ApiError(422, "ACCOUNT_FROZEN", "The receiving account is frozen.")
 
-        # Rule 8: no overdraft.
+        # Rule 9: no overdraft.
         if sender["balance_cents"] < amount_cents:
             raise ApiError(
                 422, "INSUFFICIENT_FUNDS", "The account balance is too low for this transfer."
             )
 
-        # Rule 9: what this account already sent today (UTC), plus this transfer,
+        # Rule 10: what this account already sent today (UTC), plus this transfer,
         # may not go over the daily limit. Deposits and money received do not count.
         sent_today = conn.execute(
             """
@@ -150,6 +183,22 @@ def create_transfer(
             "UPDATE accounts SET balance_cents = balance_cents + %s WHERE id = %s",
             (amount_cents, receiver["id"]),
         )
+        # Save the key, so a retry finds this transfer (rule 4).
+        # The primary key (user_id, key) is the last safety net: if the same key arrives
+        # at the same moment with a different sending account, the second insert fails,
+        # and its whole transfer is rolled back.
+        try:
+            conn.execute(
+                """
+                INSERT INTO idempotency_keys (user_id, key, request_hash, transaction_id)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (user["id"], idempotency_key, request_hash(body), transaction["id"]),
+            )
+        except psycopg.errors.UniqueViolation:
+            raise ApiError(
+                409, "IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was used for another transfer."
+            ) from None
     return transaction_response(transaction)
 
 

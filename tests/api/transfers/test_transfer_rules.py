@@ -154,7 +154,7 @@ def test_received_money_can_be_sent_on(
 def test_request_format_is_checked_before_same_account(
     transfers_client, factory, user, amount, description
 ):
-    """A malformed request to the same account is 400, not SAME_ACCOUNT (rule 3 before 5)."""
+    """A malformed request to the same account is 400, not SAME_ACCOUNT (rule 3 before 6)."""
     account = factory.funded_account(user, "10.00")
 
     response = transfers_client.create(
@@ -165,7 +165,7 @@ def test_request_format_is_checked_before_same_account(
 
 
 def test_amount_is_checked_before_unknown_accounts(transfers_client, user):
-    """A bad amount between two accounts that do not exist is 400, not 404 (rule 3 before 4)."""
+    """A bad amount between two accounts that do not exist is 400, not 404 (rule 3 before 5)."""
     response = transfers_client.create(
         user.access_token, str(uuid.uuid4()), str(uuid.uuid4()), "-1.00"
     )
@@ -189,7 +189,7 @@ def test_amount_is_checked_before_the_business_rules(
 
 
 def test_same_account_is_checked_before_the_balance(transfers_client, factory, user):
-    """Same account and too little money: the answer is SAME_ACCOUNT (rule 5 before rule 8)."""
+    """Same account and too little money: the answer is SAME_ACCOUNT (rule 6 before rule 9)."""
     account = factory.funded_account(user, "1.00")
 
     response = transfers_client.create(user.access_token, account["id"], account["id"], "5.00")
@@ -200,7 +200,7 @@ def test_same_account_is_checked_before_the_balance(transfers_client, factory, u
 def test_currency_is_checked_before_frozen(
     transfers_client, admin_client, factory, admin, user, other_user
 ):
-    """Other currency and a frozen sender: the answer is CURRENCY_MISMATCH (rule 6 before 7)."""
+    """Other currency and a frozen sender: the answer is CURRENCY_MISMATCH (rule 7 before 8)."""
     sender = factory.funded_account(user, "10.00", currency="USD")
     receiver = factory.account(other_user, "ILS")
     admin_client.freeze(admin.access_token, sender["id"])
@@ -213,7 +213,7 @@ def test_currency_is_checked_before_frozen(
 def test_frozen_is_checked_before_the_balance(
     transfers_client, admin_client, factory, admin, user, other_user
 ):
-    """Frozen sender and too little money: the answer is ACCOUNT_FROZEN (rule 7 before 8)."""
+    """Frozen sender and too little money: the answer is ACCOUNT_FROZEN (rule 8 before 9)."""
     sender = factory.funded_account(user, "1.00")
     receiver = factory.account(other_user)
     admin_client.freeze(admin.access_token, sender["id"])

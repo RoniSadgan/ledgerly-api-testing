@@ -288,13 +288,13 @@ Roles: **public** (no token), **customer**, **admin**, **owner** (the customer w
 1. The `Idempotency-Key` header is required.
 2. Admins cannot make transfers (403).
 3. The request format (400 `VALIDATION_ERROR`): amount > 0, max 2 decimals, max 1,000,000.00; description max 140 characters. Checked before any business rule.
-4. The caller must own `from_account_id`, and `to_account_id` must exist (404).
-5. `from` and `to` must be different accounts (`SAME_ACCOUNT`).
-6. Both accounts must have the same currency (`CURRENCY_MISMATCH`).
-7. Neither account may be frozen.
-8. No overdraft: the balance must cover the amount.
-9. Daily limit: the total sent from one account in one UTC day may not go over 10,000.00 (in the account's currency).
-10. Same `Idempotency-Key` + same body from the same user: return the first result again, charge nothing. Same key + different body: 409 `IDEMPOTENCY_KEY_REUSED`.
+4. Same `Idempotency-Key` + same body from the same user: return the first result again, charge nothing. Same key + different body: 409 `IDEMPOTENCY_KEY_REUSED`. Checked before the business rules, so a retry never runs them again.
+5. The caller must own `from_account_id`, and `to_account_id` must exist (404).
+6. `from` and `to` must be different accounts (`SAME_ACCOUNT`).
+7. Both accounts must have the same currency (`CURRENCY_MISMATCH`).
+8. Neither account may be frozen.
+9. No overdraft: the balance must cover the amount.
+10. Daily limit: the total sent from one account in one UTC day may not go over 10,000.00 (in the account's currency).
 11. Both accounts are locked (`SELECT ... FOR UPDATE`) during the transfer, so parallel transfers cannot overdraw.
 
 **Transaction history** (`GET /accounts/{id}/transactions`):
