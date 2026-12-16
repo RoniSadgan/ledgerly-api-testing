@@ -28,11 +28,12 @@ class BaseClient:
         if token is not None:
             kwargs["headers"] = {**kwargs.get("headers", {}), "Authorization": f"Bearer {token}"}
         response = self.http.request(method, path, **kwargs)
+        # errors="replace": a test may send bytes that are not UTF-8 on purpose; log them as "?".
         logger.info(
             "%s %s\nrequest body: %s\nresponse: %s %s",
             method,
             response.request.url,
-            response.request.content.decode() or "(empty)",
+            response.request.content.decode(errors="replace") or "(empty)",
             response.status_code,
             response.text,
         )
