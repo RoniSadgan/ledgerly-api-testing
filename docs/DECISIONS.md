@@ -241,3 +241,27 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `GET /transfers` lists the caller's transfers (sent or received), newest first, with `page`, `page_size` and `total`; admins get 403. `GET /transfers/{id}` works for the sender, the receiver and admins. A deposit id gives 404 there, because a deposit is not a transfer.
 - **Reason:** the list means "my transfers", which an admin does not have. The `next`/`prev` links are added with the transaction history (plan, phase 6).
 - **Not chosen:** an admin list of all transfers (not in the plan).
+
+## 41. Only a transfer that went through saves its Idempotency-Key
+
+- **Decision:** the key is saved in the same database transaction as the transfer. A refused transfer (400, 404, 422) or a 409 saves nothing, so the same key can be sent again, for example after a deposit.
+- **Reason:** follows the rule "if any rule fails, nothing is written" and needs no extra column for the saved result. A retry of a refused transfer simply runs the rules again.
+- **Not chosen:** saving every answer, errors included, and replaying the same error (closer to some real payment APIs, but the table would need to store a status code and a body).
+
+## 42. The request hash is taken from the parsed body
+
+- **Decision:** `request_hash` is the SHA-256 of the body after pydantic has read it (`model_dump_json`). Spaces and the order of the JSON keys do not matter. Every value does: `"10.0"` and `"10.00"` are different requests (409).
+- **Reason:** a client that sends the same data with other formatting is still retrying. Comparing the values as they were sent is simple and strict.
+- **Not chosen:** hashing the raw bytes (a different key order would give 409), or comparing the amount in cents (a different amount text would count as the same request).
+
+## 43. The key is checked after the account lock, before the business rules
+
+- **Decision:** `create_transfer` locks the accounts, then looks up the key. Same body: it returns the first transfer with 201, the same body as the first answer. Different body: 409. Only then do the business rules run. The `(user_id, key)` primary key is the last safety net: if the same key arrives at the same moment from two different sending accounts, the second insert fails and that transfer is rolled back with 409.
+- **Reason:** a retry has the same body, so the same sending account, so it waits for the first request's lock and then finds its key. Checking before the rules means a retry gets the first result, even if the balance is now too low. Concurrency tests cover both cases.
+- **Not chosen:** a PostgreSQL advisory lock on the key (one more concept to explain), saving a "pending" key row first, or a different status code (200) for a replay.
+
+## 44. Idempotency keys do not expire
+
+- **Decision:** a saved key stays forever. Reusing it with a different body is always 409.
+- **Reason:** no cleanup job and no time rule to test. The table is small in this project.
+- **Not chosen:** expiry after 24 hours, which real payment APIs use to keep the table small.
