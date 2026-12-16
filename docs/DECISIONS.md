@@ -211,3 +211,33 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `DataFactory` (the `factory` fixture) makes users, accounts and funded accounts. Each method checks that its API call worked.
 - **Reason:** a funded account needs the accounts client, the admin client and the admin's token; a class holds them once, so a test only writes `factory.funded_account(user, "100.00")`.
 - **Not chosen:** plain functions that take four or five clients as arguments in every test.
+
+## 36. Transfer rules are checked in the plan's order, in one function
+
+- **Decision:** `create_transfer` checks the rules top to bottom in the order of the plan: owner, same account, amount, currency, frozen, balance, daily limit. So a bad amount to the same account gives `SAME_ACCOUNT`, not 400. Wrong JSON types (for example `"amount": 10.5`) and a missing `Idempotency-Key` are still 400 before any rule, because FastAPI rejects them before the function runs.
+- **Reason:** one place to read every rule, and one fixed order that tests can check (rule order tests in `test_transfer_rules.py`).
+- **Not chosen:** checking the amount before reading the accounts, which is slightly faster but splits the rules into two places.
+
+## 37. Both accounts are locked in one query, in id order
+
+- **Decision:** a transfer locks both account rows with one `SELECT ... WHERE id IN (...) ORDER BY id FOR UPDATE`.
+- **Reason:** the lock makes parallel transfers from one account wait for each other, so the balance and daily limit checks always see the latest data. Locking in id order means two transfers in opposite directions (A to B, B to A) lock the rows in the same order, so they cannot deadlock. A concurrency test checks both; with the rows locked one at a time, sender first, that test fails with a PostgreSQL deadlock.
+- **Not chosen:** no lock (two transfers could both pass the balance check), or locking the sender and then the receiver in two queries (deadlock risk).
+
+## 38. An unknown account in a transfer is 404; the receiver can be anyone's
+
+- **Decision:** a sending account that does not exist or is not the caller's returns 404. A receiving account that does not exist returns 404. The receiving account can belong to any customer.
+- **Reason:** same rule as entry 6 for the sender. The receiver must belong to someone else anyway: a customer has one account per currency, and transfers need the same currency. Known limitation: a sender who knows a receiver's id can learn from the 422 answers whether it is frozen and which currency it has. A real bank would show the same answers.
+- **Not chosen:** one generic error for every problem with the receiver.
+
+## 39. The daily limit counts transfers sent since midnight UTC
+
+- **Decision:** the limit is the sum of transfers sent from the account since 00:00 UTC, plus the new amount, at most 10,000.00. Deposits and money received do not count, and refused transfers write nothing, so they do not count either. The sum is read while the sending account is locked.
+- **Reason:** simple to compute in one SQL query and to test. The lock means two parallel transfers cannot both fit under the limit (a concurrency test checks this). The reset is tested by moving a transfer back one day with `DbHelper.force_transaction_to_yesterday` (entry 29).
+- **Not chosen:** a rolling 24-hour window, or a limit per customer instead of per account.
+
+## 40. The transfer list is for customers; admins read one transfer at a time
+
+- **Decision:** `GET /transfers` lists the caller's transfers (sent or received), newest first, with `page`, `page_size` and `total`; admins get 403. `GET /transfers/{id}` works for the sender, the receiver and admins. A deposit id gives 404 there, because a deposit is not a transfer.
+- **Reason:** the list means "my transfers", which an admin does not have. The `next`/`prev` links are added with the transaction history (plan, phase 6).
+- **Not chosen:** an admin list of all transfers (not in the plan).
