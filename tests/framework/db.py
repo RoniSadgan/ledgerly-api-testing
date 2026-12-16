@@ -60,6 +60,27 @@ class DbHelper:
             "SELECT * FROM ledger_entries WHERE account_id = %s ORDER BY id", (account_id,)
         )
 
+    def get_transaction(self, transaction_id):
+        return self.query_one("SELECT * FROM transactions WHERE id = %s", (transaction_id,))
+
+    def get_ledger_entries_for_transaction(self, transaction_id):
+        return self.query_all(
+            "SELECT * FROM ledger_entries WHERE transaction_id = %s ORDER BY id",
+            (transaction_id,),
+        )
+
+    def force_transaction_to_yesterday(self, transaction_id):
+        """Move a transaction (and its ledger rows) back one day, to test the daily limit reset."""
+        self.conn.execute(
+            "UPDATE transactions SET created_at = created_at - interval '1 day' WHERE id = %s",
+            (transaction_id,),
+        )
+        self.conn.execute(
+            "UPDATE ledger_entries SET created_at = created_at - interval '1 day' "
+            "WHERE transaction_id = %s",
+            (transaction_id,),
+        )
+
     def get_audit_rows(self, account_id):
         return self.query_all(
             "SELECT * FROM audit_log WHERE account_id = %s ORDER BY id", (account_id,)
@@ -99,6 +120,26 @@ class DbHelper:
                        FROM transactions WHERE type = 'deposit' GROUP BY currency) d
                    ON d.currency = b.currency
             WHERE b.balances <> coalesce(d.deposits, 0)
+            """
+        )
+
+    def transfers_where_debits_are_not_credits(self):
+        """Transfers without exactly two ledger rows: a debit and a credit of the amount."""
+        return self.query_all(
+            """
+            SELECT id, amount_cents, ledger_rows, debits, credits
+            FROM (
+                SELECT t.id, t.amount_cents, count(l.id) AS ledger_rows,
+                       coalesce(sum(l.amount_cents) FILTER (WHERE l.direction = 'debit'), 0)
+                           AS debits,
+                       coalesce(sum(l.amount_cents) FILTER (WHERE l.direction = 'credit'), 0)
+                           AS credits
+                FROM transactions t
+                LEFT JOIN ledger_entries l ON l.transaction_id = t.id
+                WHERE t.type = 'transfer'
+                GROUP BY t.id
+            ) per_transfer
+            WHERE ledger_rows <> 2 OR debits <> amount_cents OR credits <> amount_cents
             """
         )
 
