@@ -68,3 +68,15 @@ CREATE TABLE audit_log (
     details       jsonb NOT NULL DEFAULT '{}',
     created_at    timestamptz NOT NULL DEFAULT now()
 );
+
+-- The Idempotency-Key a customer sent with a transfer that went through.
+-- A retry with the same key and the same body gets this transfer back, instead of a second one.
+-- request_hash: SHA-256 of the request body, to notice the same key with a different body.
+CREATE TABLE idempotency_keys (
+    user_id        uuid NOT NULL REFERENCES users (id),
+    key            text NOT NULL CHECK (length(key) BETWEEN 1 AND 64),
+    request_hash   text NOT NULL,
+    transaction_id uuid NOT NULL UNIQUE REFERENCES transactions (id),
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, key)
+);
