@@ -175,3 +175,39 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `DbHelper` reads the database. The only writes are methods named `force_...`, such as `force_refresh_token_expired`, used to test time-based rules without waiting. The one other exception is the constraint tests, which try to insert bad rows and expect the database to reject them.
 - **Reason:** test data is made through the API, like a real client would. A clear name shows when a test takes a shortcut.
 - **Not chosen:** making the token lifetime a setting that tests can shorten (it would need an API restart between tests).
+
+## 30. A bad amount is 400, not 422
+
+- **Decision:** an amount that is not a string like `"10.50"`, or is 0 or less, or is over 1,000,000.00, returns 400 `VALIDATION_ERROR`. The same rules (in `money.py`) apply to deposits and, later, transfers.
+- **Reason:** the amount itself is wrong, whatever the account's state, so it is a malformed request (entry 11). 422 is kept for rules that depend on data, like a frozen account or a low balance.
+- **Not chosen:** 422 `INVALID_AMOUNT`.
+
+## 31. Every admin change is audited, in the same database transaction
+
+- **Decision:** deposit, freeze and unfreeze each write one `audit_log` row in the same transaction as the change. Freezing an account that is already frozen returns 200 and still writes a row.
+- **Reason:** if the change is saved, the audit row is saved too, and if the change fails, neither is. "One call, one audit row" is a simple rule to test. Repeating a freeze is harmless, so it is not an error.
+- **Not chosen:** 409 for freezing a frozen account, or skipping the audit row when nothing changed.
+
+## 32. Admin lists use page numbers and a total, without links
+
+- **Decision:** `GET /admin/users` and `GET /admin/audit-log` return `{items, page, page_size, total}`, newest first. `page_size` is 1–100. Only the transaction history and the transfer list will have `next`/`prev` links (plan, section 3.3).
+- **Reason:** admins need simple paging; the link checker is tested on the two customer lists, so links here would add code without adding tests.
+- **Not chosen:** links on every list, or cursor-based paging.
+
+## 33. The user email filter is "contains", without LIKE
+
+- **Decision:** `GET /admin/users?email=...` returns users whose email contains the text, in any letter case, using `strpos`.
+- **Reason:** finding a user by part of the email is what an admin needs. With `LIKE`, the characters `%` and `_` in the search would be wildcards and need escaping; `strpos` treats them as plain text. A test checks this.
+- **Not chosen:** `LIKE` / `ILIKE` with escaping, or exact match only.
+
+## 34. A deposit locks the account row
+
+- **Decision:** a deposit reads the account with `SELECT ... FOR UPDATE` before checking that it is not frozen.
+- **Reason:** without the lock, a freeze could happen between the check and the update, and money would go into a frozen account. Transfers use the same lock (plan, transfer rule 10).
+- **Not chosen:** no lock, with only the atomic `balance_cents = balance_cents + x` update.
+
+## 35. The test data factory is a class
+
+- **Decision:** `DataFactory` (the `factory` fixture) makes users, accounts and funded accounts. Each method checks that its API call worked.
+- **Reason:** a funded account needs the accounts client, the admin client and the admin's token; a class holds them once, so a test only writes `factory.funded_account(user, "100.00")`.
+- **Not chosen:** plain functions that take four or five clients as arguments in every test.
