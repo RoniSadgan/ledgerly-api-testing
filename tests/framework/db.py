@@ -81,6 +81,12 @@ class DbHelper:
             (transaction_id,),
         )
 
+    def get_idempotency_keys(self, user_id):
+        """The Idempotency-Keys saved for a user, oldest first."""
+        return self.query_all(
+            "SELECT * FROM idempotency_keys WHERE user_id = %s ORDER BY created_at", (user_id,)
+        )
+
     def get_audit_rows(self, account_id):
         return self.query_all(
             "SELECT * FROM audit_log WHERE account_id = %s ORDER BY id", (account_id,)
