@@ -70,10 +70,11 @@ def webhooks_client():
 
 @pytest.fixture(scope="session")
 def admin(auth_client):
-    """The admin user, logged in once per test run.
+    """The admin user, logged in once per test run (with pytest-xdist: once per worker).
 
-    Once, because logins will be rate limited per email. The access token lasts 15 minutes,
-    which is longer than a full test run.
+    Once, because the API allows only 5 logins per minute for one email. With -n 4 a run
+    uses 4 of them, so a second parallel run started within a minute fails here with
+    RATE_LIMITED: wait a minute. The access token lasts 15 minutes, longer than a full run.
     """
     return factories.login_admin(auth_client)
 
