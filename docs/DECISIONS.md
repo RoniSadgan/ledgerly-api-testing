@@ -369,3 +369,28 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `tests/api/response_time` checks `response.elapsed` of one `POST /transfers` and one history page of 100 rows, on an account with 100 transactions. The limit is 1 second.
 - **Reason:** it catches a query that gets slow as data grows, with no extra tool. The limit is far above the normal time (tens of milliseconds), so a slow CI machine does not make the tests flaky.
 - **Not chosen:** a load test tool (Locust, k6): load testing is out of scope for this project.
+
+## 62. Parallel runs with pytest-xdist, 4 workers, chosen on the command line
+
+- **Decision:** `pytest -n 4` runs the suite in 4 parallel workers. Plain `pytest` still runs everything in one process. CI uses `-n 4`.
+- **Reason:** the full suite takes about 5 minutes in one process and about 1.5 minutes with 4 workers. The tests could already run in any order, since each one makes its own users and accounts. The checks over the whole database are each one SQL statement, so they see one consistent moment even while other workers write. The limit is the admin login: each worker logs the admin in once, and the API allows 5 logins per minute for one email, so 4 workers is the most that fits. Without `-n`, running one test or one file stays fast to start and easy to debug.
+- **Not chosen:** `-n auto` (on a machine with more CPUs it would start more than 4 workers and break the admin login); `-n 4` in `addopts` (every small run would start 4 workers); sharing one admin token between workers through a file (more code to explain, for a limit we can live with).
+- **Known limitation:** a second parallel run started within a minute of the first fails at the admin login with `RATE_LIMITED`. Wait a minute, or restart the API.
+
+## 63. Allure: every request is a step, recorded in BaseClient
+
+- **Decision:** `BaseClient.request` wraps each request in an `allure.step` and attaches the request and the response as text. The tests have no Allure code of their own. The report is built with Allure 3 (`npx allure awesome --single-file`), which writes one `index.html` that opens without a server.
+- **Reason:** one place records every API call, so every test gets readable steps for free. A failed test in the report shows exactly what was sent and what came back. Allure 3 runs on Node.js, so no Java is needed, and a single file is easy to download from CI and open.
+- **Not chosen:** `@allure.step` on every client method, and titles or labels on every test (a lot of decoration for little gain); Allure 2 (needs Java).
+
+## 64. Coverage is measured for the unit-tested API modules only, with no gate
+
+- **Decision:** `pytest api/tests/unit --cov` measures the five modules that have unit tests (`auth`, `errors`, `money`, `rate_limit`, `url_validator`), listed in `pyproject.toml`. The number is a report; no run fails because of it.
+- **Reason:** the black-box tests call the API running in Docker, in another process, so coverage cannot see what they run. Counting the routes would show them near 0% even though they are the most tested code. The lines the unit tests miss (for example `get_current_user` and the error handlers) need a real request or database, and the API tests cover them.
+- **Not chosen:** measuring the API inside the container during the black-box tests (extra setup in the Dockerfile and Compose file); a minimum percentage.
+
+## 65. CI: one workflow, three jobs, a throwaway database from .env.example
+
+- **Decision:** `.github/workflows/ci.yml` runs `lint`, then `unit-tests`, then `api-tests`. The last job copies `.env.example` to `.env`, starts the API and PostgreSQL with Docker Compose (the same way as locally), runs the API and database tests with `-n 4`, then the contract tests, then builds the Allure report even if tests failed. The coverage and Allure reports are uploaded as artifacts.
+- **Reason:** each job only starts when the one before passes, so a lint error does not wait for 5 minutes of tests. Using Compose in CI means CI tests the same setup as a local run. The dummy values in `.env.example` are safe to use because the database only lives for one job and nobody else can reach it. The contract tests run after the parallel step and log the admin in once more: 4 + 1 = 5 logins, still inside the limit.
+- **Not chosen:** a PostgreSQL `services:` container with the API started by hand (a second way to start the system that local runs never use); GitHub secrets for the test settings (they are not secret); one job with all steps (a lint error would only show after the setup).
