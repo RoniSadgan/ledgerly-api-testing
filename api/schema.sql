@@ -80,3 +80,12 @@ CREATE TABLE idempotency_keys (
     created_at     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (user_id, key)
 );
+
+-- Webhook URLs a customer wants to be told about. The API only stores them; it never calls them.
+-- The API checks each URL first (app/url_validator.py) and allows at most 5 per user.
+CREATE TABLE webhooks (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    uuid NOT NULL REFERENCES users (id),
+    url        text NOT NULL CHECK (length(url) BETWEEN 1 AND 2048),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
