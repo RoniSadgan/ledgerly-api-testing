@@ -20,3 +20,51 @@ CREATE TABLE refresh_tokens (
     expires_at timestamptz NOT NULL,
     revoked_at timestamptz
 );
+
+-- One account per user and currency. Money is stored in cents: 10.50 is 1050.
+CREATE TABLE accounts (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       uuid NOT NULL REFERENCES users (id),
+    currency      text NOT NULL CHECK (currency IN ('USD', 'EUR', 'ILS')),
+    balance_cents bigint NOT NULL DEFAULT 0 CHECK (balance_cents >= 0),
+    status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'frozen')),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (user_id, currency)
+);
+
+-- One row per deposit or transfer. A deposit has no from_account_id.
+CREATE TABLE transactions (
+    id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    type            text NOT NULL CHECK (type IN ('deposit', 'transfer')),
+    from_account_id uuid REFERENCES accounts (id),
+    to_account_id   uuid NOT NULL REFERENCES accounts (id),
+    amount_cents    bigint NOT NULL CHECK (amount_cents > 0),
+    currency        text NOT NULL CHECK (currency IN ('USD', 'EUR', 'ILS')),
+    description     text CHECK (length(description) <= 140),
+    created_by      uuid NOT NULL REFERENCES users (id),
+    created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX transactions_created_at_idx ON transactions (created_at);
+
+-- Every change to a balance, written once and never changed.
+-- debit: money leaves the account. credit: money enters the account.
+CREATE TABLE ledger_entries (
+    id             bigserial PRIMARY KEY,
+    transaction_id uuid NOT NULL REFERENCES transactions (id),
+    account_id     uuid NOT NULL REFERENCES accounts (id),
+    direction      text NOT NULL CHECK (direction IN ('debit', 'credit')),
+    amount_cents   bigint NOT NULL CHECK (amount_cents > 0),
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+-- What admins did, and to which account.
+CREATE TABLE audit_log (
+    id            bigserial PRIMARY KEY,
+    actor_user_id uuid NOT NULL REFERENCES users (id),
+    action        text NOT NULL
+                  CHECK (action IN ('account.deposit', 'account.freeze', 'account.unfreeze')),
+    account_id    uuid NOT NULL REFERENCES accounts (id),
+    details       jsonb NOT NULL DEFAULT '{}',
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
