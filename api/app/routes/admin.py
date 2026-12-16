@@ -150,6 +150,8 @@ def list_users(
     email: Annotated[str | None, Query(max_length=254)] = None,
 ):
     """All users, newest first. email: only users whose email contains this text."""
+    # Build the WHERE from fixed pieces of SQL; the values always go in as query parameters.
+    # It starts with TRUE, so the WHERE is still valid when no filter is given.
     conditions = ["TRUE"]
     params = []
     if email is not None:
@@ -180,7 +182,7 @@ def audit_log(
     account_id: uuid.UUID | None = None,
 ):
     """The audit log, newest first, filtered by action and/or account."""
-    # Only fixed pieces of SQL go into the text; the values are always query parameters.
+    # Built the same way as the WHERE in list_users above.
     conditions = ["TRUE"]
     params = []
     if action is not None:
