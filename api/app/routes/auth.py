@@ -1,0 +1,170 @@
+"""Register, login, refresh, logout, and GET /users/me."""
+
+import re
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+
+from app import auth
+from app.db import get_connection
+from app.errors import ApiError
+
+router = APIRouter()
+
+# Something@something.something, with no spaces and only one @.
+EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+
+
+# --- Request bodies. extra="forbid": an unknown field (such as "role") gives 400. ---
+
+
+class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=1, max_length=100)
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str
+    password: str
+
+
+class RefreshTokenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh_token: str
+
+
+# --- Response bodies. Only these fields are sent back (never the password hash). ---
+
+
+class UserResponse(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str
+    role: Literal["customer", "admin"]
+    created_at: datetime
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: Literal["bearer"]
+    expires_in: int
+
+
+class RefreshResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"]
+    expires_in: int
+
+
+# --- Routes ---
+
+
+@router.post("/auth/register", status_code=201, response_model=UserResponse)
+def register(body: RegisterRequest):
+    """Create a new customer. Emails are unique, without caring about letter case."""
+    email = body.email.lower()
+    # fullmatch: the whole text must match (a plain match would allow extra text at the end).
+    if not EMAIL_PATTERN.fullmatch(email):
+        raise ApiError(400, "VALIDATION_ERROR", "Invalid request: email: not a valid email.")
+
+    has_letter = any(char.isalpha() for char in body.password)
+    has_digit = any(char.isdigit() for char in body.password)
+    if not (has_letter and has_digit):
+        raise ApiError(
+            400,
+            "VALIDATION_ERROR",
+            "Invalid request: password: must contain at least one letter and one digit.",
+        )
+
+    password_hash = auth.hash_password(body.password)
+    with get_connection() as conn:
+        # ON CONFLICT DO NOTHING: if the email is taken, no row is returned.
+        # This is safe even if two requests register the same email at the same time.
+        user = conn.execute(
+            """
+            INSERT INTO users (email, password_hash, full_name, role)
+            VALUES (%s, %s, %s, 'customer')
+            ON CONFLICT (email) DO NOTHING
+            RETURNING id, email, full_name, role, created_at
+            """,
+            (email, password_hash, body.full_name),
+        ).fetchone()
+    if user is None:
+        raise ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.")
+    return user
+
+
+@router.post("/auth/login", response_model=LoginResponse)
+def login(body: LoginRequest):
+    """Check the email and password, and return an access token and a refresh token."""
+    with get_connection() as conn:
+        user = conn.execute(
+            "SELECT id, password_hash FROM users WHERE email = %s",
+            (body.email.lower(),),
+        ).fetchone()
+        # The same error for an unknown email and a wrong password,
+        # so the response does not tell which emails are registered.
+        if user is None or not auth.verify_password(body.password, user["password_hash"]):
+            raise ApiError(401, "UNAUTHORIZED", "Invalid email or password.")
+
+        refresh_token = auth.new_refresh_token()
+        expires_at = datetime.now(UTC) + timedelta(days=auth.REFRESH_TOKEN_DAYS)
+        conn.execute(
+            "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (%s, %s, %s)",
+            (user["id"], auth.hash_refresh_token(refresh_token), expires_at),
+        )
+    return {
+        "access_token": auth.create_access_token(user["id"]),
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": auth.ACCESS_TOKEN_MINUTES * 60,
+    }
+
+
+@router.post("/auth/refresh", response_model=RefreshResponse)
+def refresh(body: RefreshTokenRequest):
+    """Return a new access token for a refresh token that is not expired or revoked."""
+    with get_connection() as conn:
+        row = conn.execute(
+            """
+            SELECT user_id FROM refresh_tokens
+            WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > now()
+            """,
+            (auth.hash_refresh_token(body.refresh_token),),
+        ).fetchone()
+    if row is None:
+        raise ApiError(401, "UNAUTHORIZED", "The refresh token is not valid.")
+    return {
+        "access_token": auth.create_access_token(row["user_id"]),
+        "token_type": "bearer",
+        "expires_in": auth.ACCESS_TOKEN_MINUTES * 60,
+    }
+
+
+@router.post("/auth/logout", status_code=204)
+def logout(body: RefreshTokenRequest, user: Annotated[dict, Depends(auth.get_current_user)]):
+    """Revoke the caller's refresh token. Returns 204 even if there was nothing to revoke.
+
+    Only the caller's own token is revoked: user_id is part of the WHERE.
+    """
+    with get_connection() as conn:
+        conn.execute(
+            """
+            UPDATE refresh_tokens SET revoked_at = now()
+            WHERE token_hash = %s AND user_id = %s AND revoked_at IS NULL
+            """,
+            (auth.hash_refresh_token(body.refresh_token), user["id"]),
+        )
+
+
+@router.get("/users/me", response_model=UserResponse)
+def me(user: Annotated[dict, Depends(auth.get_current_user)]):
+    """Return the caller's own profile."""
+    return user

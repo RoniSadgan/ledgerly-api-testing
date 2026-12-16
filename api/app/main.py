@@ -4,16 +4,27 @@ Start it with: uvicorn app.main:app
 """
 
 import uuid
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 
+from app.auth import create_admin_user
 from app.errors import register_error_handlers
-from app.routes import health
+from app.routes import auth, health
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """Code before "yield" runs once when the API starts."""
+    create_admin_user()
+    yield
+
 
 app = FastAPI(
     title="Ledgerly",
     version="0.1.0",
     description="A small payments API, built as a system under test.",
+    lifespan=lifespan,
 )
 
 
@@ -31,3 +42,4 @@ async def add_request_id(request: Request, call_next):
 
 register_error_handlers(app)
 app.include_router(health.router)
+app.include_router(auth.router)
