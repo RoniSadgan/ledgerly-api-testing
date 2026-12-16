@@ -18,3 +18,8 @@ class AccountsClient(BaseClient):
         response = self.get_one(token, account_id)
         assert response.status_code == 200, f"get account failed: {response.text}"
         return response.json()["balance"]
+
+    def history(self, token, account_id, **params):
+        """GET /accounts/{id}/transactions. params: page, page_size, direction, from_date,
+        to_date, min_amount, max_amount, sort."""
+        return self.get(f"/accounts/{account_id}/transactions", token=token, params=params)

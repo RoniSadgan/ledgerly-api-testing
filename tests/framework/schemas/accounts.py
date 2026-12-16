@@ -1,4 +1,4 @@
-"""Expected bodies of account and transaction responses."""
+"""Expected bodies of account and transaction responses, and of the transaction history."""
 
 import uuid
 from datetime import datetime
@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from framework.schemas.base import StrictModel
+from framework.schemas.pagination import PageLinks
 
 Currency = Literal["USD", "EUR", "ILS"]
 
@@ -32,3 +33,11 @@ class Transaction(StrictModel):
     currency: Currency
     description: str | None
     created_at: datetime
+
+
+class TransactionPage(StrictModel):
+    items: list[Transaction]
+    page: int
+    page_size: int
+    total: int
+    links: PageLinks

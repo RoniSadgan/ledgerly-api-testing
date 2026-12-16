@@ -27,7 +27,7 @@ class TransfersClient(BaseClient):
         return self.post("/transfers", token=token, json=body, headers=headers)
 
     def list(self, token, **params):
-        """params: page, page_size."""
+        """params: page, page_size. The body has next/prev/self links."""
         return self.get("/transfers", token=token, params=params)
 
     def get_one(self, token, transfer_id):
