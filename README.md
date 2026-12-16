@@ -9,7 +9,10 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
-Phase 2: users and auth. The API has register, login, refresh, logout and `GET /users/me`. The test framework has the auth tests, SQL checks in the database, and the unit tests of the API's auth helpers.
+Phase 3: accounts and admin. On top of auth (phase 2), customers can open one account per
+currency, and an admin can deposit money, freeze and unfreeze accounts, list users and read the
+audit log. Every deposit writes a ledger row, and SQL checks prove that every balance equals its
+ledger.
 
 ## Setting up Python
 
