@@ -1,6 +1,5 @@
 # Starts the services for local runs and CI.
 # Values come from the .env file (copy .env.example to .env first).
-# For now there is only the database. The API service is added in phase 1.
 
 services:
   postgres:
@@ -16,6 +15,24 @@ services:
     # "healthy" means PostgreSQL accepts connections.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  api:
+    build: ./api
+    environment:
+      # Inside Docker, the database host is the service name "postgres", on its own port 5432.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    # Start the API only after the database is healthy.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # "healthy" means GET /health answers 200 (urlopen fails on any error status).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 2s
       timeout: 3s
       retries: 15
