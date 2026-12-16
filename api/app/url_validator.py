@@ -13,9 +13,18 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from app import bugs
+
 MAX_URL_LENGTH = 2048
 
 BLOCKED_HOSTNAMES = {"localhost", "metadata.google.internal"}
+
+# PLANTED BUG B14: the private range 172.16.0.0/12 is written as /16, so 172.17.0.0 to
+# 172.31.255.255 (for example 172.20.0.1) are not blocked.
+if bugs.B14_PRIVATE_RANGE_172_TOO_SMALL:
+    PRIVATE_172 = ipaddress.ip_network("172.16.0.0/16")
+else:
+    PRIVATE_172 = ipaddress.ip_network("172.16.0.0/12")
 
 # IP ranges a webhook must never point to. Each range is written out, so the list can be read
 # and tested one line at a time.
@@ -24,7 +33,7 @@ BLOCKED_NETWORKS = [
     ipaddress.ip_network("10.0.0.0/8"),  # private
     ipaddress.ip_network("127.0.0.0/8"),  # loopback (this machine)
     ipaddress.ip_network("169.254.0.0/16"),  # link-local, includes 169.254.169.254 (metadata)
-    ipaddress.ip_network("172.16.0.0/12"),  # private: 172.16.0.0 to 172.31.255.255
+    PRIVATE_172,  # private: 172.16.0.0 to 172.31.255.255
     ipaddress.ip_network("192.168.0.0/16"),  # private
     ipaddress.ip_network("::/128"),  # IPv6 unspecified
     ipaddress.ip_network("::1/128"),  # IPv6 loopback
