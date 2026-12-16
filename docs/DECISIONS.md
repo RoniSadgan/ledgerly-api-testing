@@ -345,3 +345,27 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** client text that is saved or searched in the database (register email and name, login email, transfer description, the admin's user search) has the type `DbText` (`app/db.py`), which refuses the NUL character (`\u0000`) with 400. The webhook URL already refuses it in the URL validator. Text that is only hashed (passwords, refresh tokens) may contain it.
 - **Reason:** PostgreSQL cannot store NUL in text, so psycopg raised an error and the API answered 500 (bug 3 in `docs/qa/BUGS_FOUND.md`). Checking the input before any SQL gives the client a clear 400.
 - **Not chosen:** removing NUL characters silently (the saved text would differ from what was sent), or turning every psycopg `DataError` into 400 (it would hide real bugs).
+
+## 58. Each route lists its errors in the OpenAPI spec; FastAPI's default 422 is removed
+
+- **Decision:** every route has `responses=error_docs(...)` (`app/errors.py`) with the error statuses it can return, all with the standard error body (`ErrorResponse`). `main.py` builds the spec without FastAPI's default 422, and `/health` has a response model.
+- **Reason:** the first Schemathesis run found that the spec listed only the success status and a 422 with FastAPI's `{"detail": [...]}` body, which Ledgerly never sends. A client built from that spec would not know about 400, 401, 403, 404 or 409. The list on each route shows what that endpoint can answer, next to its code. 500 is not listed: it is never a planned answer, and the contract tests fail on any 5xx anyway.
+- **Not chosen:** one shared list of all errors for every route (it would document errors an endpoint never sends, like 409 on `GET /accounts`), or leaving the spec as FastAPI makes it.
+
+## 59. The contract tests run five spec checks plus "invalid input gets a 4xx", not "valid input gets a 2xx"
+
+- **Decision:** `tests/contract/test_openapi_contract.py` runs these Schemathesis checks on every response: no 5xx, the status is documented, the content type and headers match, the body matches the schema, and a request that breaks the spec gets a 4xx. Schemathesis does not add unknown query parameters (`allow-extra-parameters = false`) and does not make up the `Authorization` header (`with-security-parameters = false`); each request carries a real token: admin for `/admin/...`, a customer for the rest.
+- **Reason:** "every request that fits the spec gets a 2xx" (`positive_data_acceptance`) cannot hold here: the spec describes the format, and the API refuses some well-formed requests on purpose (an amount of `"0"`, an `http://` webhook URL). Unknown query parameters are ignored, as in most APIs, and OpenAPI allows that. Requests without a token or with a bad one are already tested in `tests/authz` and `tests/security`.
+- **Not chosen:** Schemathesis's default checks (they failed on the cases above, which are not bugs), or writing every business rule into the spec as patterns.
+
+## 60. A hand-made flow checks the success answers against the spec
+
+- **Decision:** besides the generated requests, one contract test walks a real flow (login, refresh, deposit, freeze, unfreeze, get account, transfer, get transfer, history, add and delete a webhook, logout) and runs the same checks on each response.
+- **Reason:** generated requests use made-up ids, so they get 404 and never reach the success answer of these 12 operations. A check by hand showed it: with `POST /transfers` changed to answer 200, the generated requests all passed and only this flow failed (`Received: 200, Documented: 201, ...`). This is planted bug B05 later.
+- **Not chosen:** Schemathesis stateful tests with OpenAPI links (more setup in the spec and harder to explain), or fixed ids in the Schemathesis config.
+
+## 61. Response time: one request, measured by httpx, under 1 second
+
+- **Decision:** `tests/api/response_time` checks `response.elapsed` of one `POST /transfers` and one history page of 100 rows, on an account with 100 transactions. The limit is 1 second.
+- **Reason:** it catches a query that gets slow as data grows, with no extra tool. The limit is far above the normal time (tens of milliseconds), so a slow CI machine does not make the tests flaky.
+- **Not chosen:** a load test tool (Locust, k6): load testing is out of scope for this project.
