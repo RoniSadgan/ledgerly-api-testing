@@ -9,6 +9,14 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
+Phase 10: reports, parallel runs and CI. Every request the tests send is a step in the Allure
+report, with the request and the response attached (`tests/framework/http_client.py`). The
+suite can run in 4 parallel workers with pytest-xdist (about 1.5 minutes instead of 5). The API
+unit tests produce a coverage report. `.github/workflows/ci.yml` runs lint, the unit tests, the
+API and database tests against a real PostgreSQL in Docker, and the contract tests, and keeps
+both reports as downloads. The workflow file is checked locally with actionlint; it has not run
+on GitHub yet.
+
 Phase 9: contract tests and response time. `tests/contract/test_openapi_contract.py` uses
 Schemathesis to read the API's OpenAPI spec (`/openapi.json`) and send generated requests to all
 21 operations. Every response must be documented in the spec and match its schema, with no
@@ -103,6 +111,54 @@ pytest -m contract            # only the Schemathesis contract tests
 pytest api/tests/unit         # only the API unit tests (no Docker needed)
 ```
 
+To run the tests in parallel, use 4 workers:
+
+```bash
+pytest -n 4                   # about 1.5 minutes instead of about 5
+```
+
+Use at most 4. Each worker logs the admin in once, and the API allows 5 logins per minute for
+one email. For the same reason, wait a minute before you start a second parallel run, or it
+fails at the admin login with `RATE_LIMITED` (restarting the API also resets the count).
+
 The tests read the database password and the admin login from the same `.env` file.
 They call the API at `http://localhost:8000`. To test another address, set `BASE_URL`,
 for example `BASE_URL=http://localhost:9000 pytest`.
+
+## Reports
+
+**Allure report.** Each test shows the requests it sent as steps, with the request and the
+response attached, so a failure can be read without running the test again.
+Building the report needs Node.js 22 or newer.
+
+```bash
+pytest -n 4 --alluredir=allure-results
+npx allure@3.34.1 awesome allure-results --single-file -o allure-report
+open allure-report/index.html     # one file; opens in the browser without a server
+```
+
+Delete `allure-results` before a new run, or the old results are added to the new report.
+
+**Coverage report.** Coverage is measured for the API unit tests only, on the five modules that
+have unit tests (the list is in `pyproject.toml`). The API tests in `tests/` call the API in
+Docker, in another process, so coverage cannot see what they run. The number is a report, not
+a pass/fail rule.
+
+```bash
+pytest api/tests/unit --cov --cov-report=term-missing --cov-report=html
+open htmlcov/index.html
+```
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request, in three jobs. Each job starts
+only if the one before passed:
+
+1. **lint**: `ruff check` and `ruff format --check`.
+2. **unit-tests**: the API unit tests with coverage. The coverage report is kept as a download.
+3. **api-tests**: copies `.env.example` to `.env`, starts the API and PostgreSQL with Docker
+   Compose, runs the API and database tests with 4 workers, then the contract tests. It builds
+   the Allure report even when tests fail, and keeps it as a download.
+
+The reports are under "Artifacts" on the workflow run's page on GitHub. CI never switches on
+the planted bugs.
