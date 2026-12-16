@@ -25,19 +25,17 @@ def test_passes_on_a_correct_error():
     assert error.message == "Some message."
 
 
+# The parameter is the one thing that is wrong, not the response itself: Allure tells test
+# cases apart by their parameters, and every response would print as <Response [409 ...]>.
 @pytest.mark.parametrize(
-    "response",
-    [
-        fake_response(status=400),
-        fake_response(code="VALIDATION_ERROR"),
-        fake_response(header="a-different-id"),
-    ],
+    "wrong_part",
+    [{"status": 400}, {"code": "VALIDATION_ERROR"}, {"header": "a-different-id"}],
     ids=["wrong-status", "wrong-code", "request-id-not-header"],
 )
-def test_fails_on_wrong_status_code_or_request_id(response):
+def test_fails_on_wrong_status_code_or_request_id(wrong_part):
     """assert_error fails when the status, the code or the request id is wrong."""
     with pytest.raises(AssertionError):
-        assert_error(response, 409, "EMAIL_TAKEN")
+        assert_error(fake_response(**wrong_part), 409, "EMAIL_TAKEN")
 
 
 @pytest.mark.parametrize(
