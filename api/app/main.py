@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 
 from app.auth import create_admin_user
 from app.errors import register_error_handlers
-from app.routes import accounts, auth, health
+from app.routes import accounts, admin, auth, health
 
 
 @asynccontextmanager
@@ -44,3 +44,4 @@ register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(auth.router)
 app.include_router(accounts.router)
+app.include_router(admin.router)
