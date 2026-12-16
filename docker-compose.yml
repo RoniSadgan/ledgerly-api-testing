@@ -26,6 +26,9 @@ services:
     environment:
       # Inside Docker, the database host is the service name "postgres", on its own port 5432.
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
     ports:
       - "${API_PORT:-8000}:8000"
     # Start the API only after the database is healthy.
