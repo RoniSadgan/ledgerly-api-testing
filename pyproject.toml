@@ -1,0 +1,10 @@
+# Tool settings for the whole repo. This is not an installable package.
+# pytest settings are added in phase 1, when the first tests exist.
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: common errors, I: import order, B: likely bugs, UP: modern Python syntax
+select = ["E", "F", "I", "B", "UP"]
