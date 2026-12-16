@@ -62,3 +62,20 @@ def test_transfer_rejects_fields_the_client_must_not_set(
 
     assert_error(response, 400, "VALIDATION_ERROR")
     assert accounts_client.balance(user.access_token, sender["id"]) == "10.00"
+
+
+@pytest.mark.parametrize(
+    "extra_field",
+    [{"user_id": str(uuid.uuid4())}, {"id": str(uuid.uuid4())}, {"created_at": "2020-01-01"}],
+    ids=["user_id", "id", "created_at"],
+)
+def test_webhook_rejects_fields_the_client_must_not_set(webhooks_client, db, user, extra_field):
+    """A webhook with an owner, id or creation time in the body returns 400 and saves nothing."""
+    response = webhooks_client.post(
+        "/webhooks",
+        token=user.access_token,
+        json={"url": "https://example.com/hook", **extra_field},
+    )
+
+    assert_error(response, 400, "VALIDATION_ERROR")
+    assert db.get_webhooks(user.id) == []
