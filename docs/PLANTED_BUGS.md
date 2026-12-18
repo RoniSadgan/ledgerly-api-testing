@@ -16,6 +16,9 @@ the full suite. A bug is caught if at least one test listed for it below fails. 
 reads the tests from this table: a test is written as `file::test_name`, the first one is the
 main test. It deletes the local test data (like `docker compose down -v`).
 
+Each bug has a bug report in `docs/qa/bugs/` with the real requests and responses: B01 is
+`BUG-001.md`, B02 is `BUG-002.md`, and so on.
+
 ## The bugs and the tests that catch them
 
 | id | bug | file | tests that catch it |
