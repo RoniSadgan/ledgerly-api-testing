@@ -1,0 +1,39 @@
+# Planted bug check: turns on one planted bug at a time and checks that the tests catch it.
+# Started by hand only ("Run workflow" on GitHub). The normal CI (ci.yml) never turns bugs on.
+# It takes about 25 minutes: the full suite runs once for each of the 15 bugs.
+
+name: Planted bugs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-planted-bugs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # The full suite includes the API unit tests, which import the API code.
+      - run: pip install -r tests/requirements.txt -r api/requirements.txt
+
+      # The dummy values are fine here: this database only lives for this job.
+      - name: Create .env from .env.example
+        run: cp .env.example .env
+      - name: Start the API and PostgreSQL
+        run: docker compose up -d --build --wait
+
+      # Fails (exit code 1) if any bug escaped.
+      - name: Check every planted bug is caught
+        run: python scripts/check_planted_bugs.py
+
+      # The pytest output of each bug's run, to see which tests caught it.
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: planted-bugs-results
+          path: planted-bugs-results/
