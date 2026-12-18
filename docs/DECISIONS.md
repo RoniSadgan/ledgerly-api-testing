@@ -394,3 +394,21 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `.github/workflows/ci.yml` runs `lint`, then `unit-tests`, then `api-tests`. The last job copies `.env.example` to `.env`, starts the API and PostgreSQL with Docker Compose (the same way as locally), runs the API and database tests with `-n 4`, then the contract tests, then builds the Allure report even if tests failed. The coverage and Allure reports are uploaded as artifacts.
 - **Reason:** each job only starts when the one before passes, so a lint error does not wait for 5 minutes of tests. Using Compose in CI means CI tests the same setup as a local run. The dummy values in `.env.example` are safe to use because the database only lives for one job and nobody else can reach it. The contract tests run after the parallel step and log the admin in once more: 4 + 1 = 5 logins, still inside the limit.
 - **Not chosen:** a PostgreSQL `services:` container with the API started by hand (a second way to start the system that local runs never use); GitHub secrets for the test settings (they are not secret); one job with all steps (a lint error would only show after the setup).
+
+## 66. The bug check runs the full suite for each bug, not only the listed tests
+
+- **Decision:** `scripts/check_planted_bugs.py` restarts the API with `PLANTED_BUGS=<id>` and runs the whole suite (`-n 4`) once per bug. A bug counts as caught only if one of the tests listed for it in `docs/PLANTED_BUGS.md` fails. The script also prints how many tests failed in total. The test list is read from the table in `PLANTED_BUGS.md`, so the doc and the check cannot drift apart.
+- **Reason:** running only the listed tests would prove the list is right, but would not show what else reacts to the bug. The total count shows how widely the suite notices each bug, and a bug that only an unlisted test catches would still show up in the saved output. Each bug's run starts on an empty database (`docker compose down -v`, then `up`): B13 leaves transfers with no credit row and B07 leaves a self-made admin, and the first try without the reset made the next bugs' runs fail on that old data. Restarting the API also resets the in-memory login limit.
+- **Not chosen:** running only the listed tests (faster, about 1 minute in all instead of about 25, but it shows less); turning on all bugs at once with `BUGGY_MODE=1` (one bug can hide another, so it proves nothing per bug).
+
+## 67. Planted bugs are plain if blocks; some bugs need two
+
+- **Decision:** each bug is an `if bugs.Bxx_...:` block with the buggy line, and the correct line in the `else`. B07 (role in register) needs two blocks: one adds the `role` field to the request body, one uses it. B14 picks the `172.16.0.0/12` range in one block at the top of `url_validator.py`. `PLANTED_BUGS` and `BUGGY_MODE` reach the container through `docker-compose.yml`, empty unless set in the shell.
+- **Reason:** a reader can see the bug and the fix side by side, and `grep "PLANTED BUG"` finds every one. Empty by default means a normal `docker compose up` has no bugs.
+- **Not chosen:** a second "buggy" copy of the code or monkeypatching from the tests (harder to read, and the tests would have to know about the bugs).
+
+## 68. The database CHECK rules stay on in buggy mode
+
+- **Decision:** B01 (overdraft off by one cent) and B04 (zero amount) are not "helped" by removing the `balance_cents >= 0` and `amount_cents > 0` rules in `schema.sql`. With these bugs on, the API passes the bad transfer to the database, the database refuses it, and the client gets 500 instead of a clear 422 or 400.
+- **Reason:** that is what would happen in a real system with these bugs: the last line of defense holds, but the API is still wrong (a 500 and an unclear message). The tests catch the wrong status code. It also shows why the database rules exist.
+- **Not chosen:** removing the CHECK rules in buggy mode so the money damage really happens (a second kind of switch, outside `bugs.py`).
