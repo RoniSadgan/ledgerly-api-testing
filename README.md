@@ -9,6 +9,11 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
+Phase 12: bug reports. `docs/qa/bugs/` has one report for each planted bug, written like a
+JIRA ticket: component, environment, severity and priority, steps with the real HTTP requests,
+the expected response (from a run with no bugs) and the actual response (from a run with only
+that bug on), the impact, and the test that catches it.
+
 Phase 11: planted bugs. The API can run with 15 realistic bugs switched on, one at a time or
 all together, to prove the tests catch them. `scripts/check_planted_bugs.py` turns on each bug
 alone and runs the full suite: all 15 are caught. See "Planted bugs" below and
@@ -185,11 +190,14 @@ Results of one run (December 2026), with only that bug on and the full suite run
 
 | bug | failed tests | bug | failed tests | bug | failed tests |
 |---|---|---|---|---|---|
-| B01 | 3 | B06 | 9 | B11 | 4 |
-| B02 | 6 | B07 | 2 | B12 | 18 |
-| B03 | 3 | B08 | 2 | B13 | 9 |
-| B04 | 9 | B09 | 3 | B14 | 10 |
-| B05 | 53 (31 failed, 22 errors) | B10 | 3 | B15 | 16 |
+| B01 | 3 | B06 | 9 | B11 | 3 |
+| B02 | 6 | B07 | 1 | B12 | 17 |
+| B03 | 3 | B08 | 1 | B13 | 8 |
+| B04 | 9 | B09 | 2 | B14 | 4 |
+| B05 | 53 (31 failed, 22 errors) | B10 | 2 | B15 | 10 |
 
 15 of 15 caught. B05 (200 instead of 201) breaks many tests because the test data factories
 expect 201 from every transfer; the 22 errors are those factories failing in test setup.
+
+Each bug has a bug report with the real requests and responses: `docs/qa/bugs/BUG-001.md` (B01)
+to `BUG-015.md` (B15).
