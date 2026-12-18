@@ -2,13 +2,16 @@
 
 For each bug in the table in docs/PLANTED_BUGS.md:
 
-1. Restart the API with PLANTED_BUGS=<id> (docker compose makes a new container).
+1. Restart the API with PLANTED_BUGS=<id>, on an empty database. Empty, because some bugs
+   leave bad data behind (B13 leaves transfers with no credit row), and the database checks
+   of the next run would fail on it.
 2. Run the full test suite with 4 workers. PLANTED_BUGS is set for pytest too, because the
    API unit tests import the API code and read the switch themselves.
 3. The bug is "caught" if at least one of the tests listed for it in PLANTED_BUGS.md fails.
 
 The pytest output of each run is saved in planted-bugs-results/<id>.txt.
-At the end the API is restarted with no bugs, and a table is printed.
+At the end the API is restarted with no bugs (on an empty database), and a table is printed.
+This deletes the local test data: the same as `docker compose down -v`.
 The exit code is 1 if any bug escaped.
 
 Run it from the repo root, with the API running:
@@ -42,15 +45,12 @@ def read_bug_list():
 
 
 def start_api(planted_bugs):
-    """Restart the API with this PLANTED_BUGS value ("" means no bugs) and wait until healthy."""
+    """Start PostgreSQL (empty) and the API with this PLANTED_BUGS value ("" means no bugs)."""
     env = {**os.environ, "PLANTED_BUGS": planted_bugs, "BUGGY_MODE": ""}
-    subprocess.run(
-        ["docker", "compose", "up", "-d", "--build", "--wait", "api"],
-        cwd=ROOT,
-        env=env,
-        check=True,
-        capture_output=True,
-    )
+    for command in (["down", "-v"], ["up", "-d", "--build", "--wait"]):
+        subprocess.run(
+            ["docker", "compose", *command], cwd=ROOT, env=env, check=True, capture_output=True
+        )
 
 
 def run_suite(bug_id):
