@@ -9,6 +9,11 @@ The project is being built in phases. See `docs/PLAN.md` for the full plan and `
 
 ## Status
 
+Phase 11: planted bugs. The API can run with 15 realistic bugs switched on, one at a time or
+all together, to prove the tests catch them. `scripts/check_planted_bugs.py` turns on each bug
+alone and runs the full suite: all 15 are caught. See "Planted bugs" below and
+`docs/PLANTED_BUGS.md`.
+
 Phase 10: reports, parallel runs and CI. Every request the tests send is a step in the Allure
 report, with the request and the response attached (`tests/framework/http_client.py`). The
 suite can run in 4 parallel workers with pytest-xdist (about 1.5 minutes instead of 5). The API
@@ -162,3 +167,29 @@ only if the one before passed:
 
 The reports are under "Artifacts" on the workflow run's page on GitHub. CI never switches on
 the planted bugs.
+
+## Planted bugs
+
+The API has 15 planted bugs, all off unless switched on with `PLANTED_BUGS` or `BUGGY_MODE`.
+`docs/PLANTED_BUGS.md` lists each bug and the tests that catch it.
+
+```bash
+PLANTED_BUGS=B01 docker compose up -d --wait api   # start the API with bug B01 on
+docker compose up -d --wait api                    # back to no bugs
+python scripts/check_planted_bugs.py               # check every bug is caught (about 25 minutes)
+```
+
+`.github/workflows/planted-bugs.yml` runs the check on GitHub, started by hand only.
+
+Results of one run (December 2026), with only that bug on and the full suite run:
+
+| bug | failed tests | bug | failed tests | bug | failed tests |
+|---|---|---|---|---|---|
+| B01 | 3 | B06 | 9 | B11 | 4 |
+| B02 | 6 | B07 | 2 | B12 | 18 |
+| B03 | 3 | B08 | 2 | B13 | 9 |
+| B04 | 9 | B09 | 3 | B14 | 10 |
+| B05 | 53 (31 failed, 22 errors) | B10 | 3 | B15 | 16 |
+
+15 of 15 caught. B05 (200 instead of 201) breaks many tests because the test data factories
+expect 201 from every transfer; the 22 errors are those factories failing in test setup.
