@@ -8,5 +8,6 @@ faker==40.69.0
 python-dotenv==1.2.4
 schemathesis==4.36.2
 pytest-xdist==3.9.0
+pytest-randomly==5.1.0
 allure-pytest==2.16.2
 pytest-cov==7.1.0
