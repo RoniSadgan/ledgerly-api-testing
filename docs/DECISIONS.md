@@ -424,3 +424,9 @@ Each entry: the decision, the reason, and the alternative we did not pick.
 - **Decision:** `pytest-randomly` is in `tests/requirements.txt`, so every pytest run (local and CI) runs the tests in a new random order and prints the seed (`Using --randomly-seed=...`). It was in the plan's tool list but was only added in phase 13, for the stability run.
 - **Reason:** a test that only passes because another test ran before it is a hidden bug in the suite. A new order every run finds it; the printed seed lets anyone repeat the exact order. The plugin also resets `random` and Faker to the same seed before each test; that is safe here because the factories make emails and passwords from `uuid4`, which no seed changes.
 - **Not chosen:** a fixed order (hides dependencies between tests); shuffling only in the stability run (the normal runs would never see a new order).
+
+## 71. The stability run: 5 full runs with 4 workers, on one growing database
+
+- **Decision:** `scripts/stability_run.sh` runs the full suite 5 times in a row with `-n 4`, each with a new random seed. The database is not emptied between runs. Each run's output is saved in `stability-results/` (git-ignored).
+- **Reason:** 4 workers is how the suite is normally run, and it adds load: tests from different files hit the API at the same time. Keeping the data means the later runs work on a database with thousands of users and transfers, so a test that only passes on a nearly empty database (for example one that counts all rows) fails. The whole run takes about 8 minutes.
+- **Not chosen:** 5 runs without workers (about 25 minutes, and no load from other tests); emptying the database before each run (hides tests that depend on an empty database).

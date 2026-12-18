@@ -23,3 +23,6 @@ htmlcov/
 
 # Output of scripts/check_planted_bugs.py
 planted-bugs-results/
+
+# Output of scripts/stability_run.sh
+stability-results/
