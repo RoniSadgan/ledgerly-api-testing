@@ -1,10 +1,28 @@
 # Ledgerly: payments API test automation
 
+[![CI](https://github.com/RoniSadgan/ledgerly-api-testing/actions/workflows/ci.yml/badge.svg)](https://github.com/RoniSadgan/ledgerly-api-testing/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.12-blue)
+![tests](https://img.shields.io/badge/tests-629%20passing-brightgreen)
+![planted bugs](https://img.shields.io/badge/planted%20bugs%20caught-15%2F15-brightgreen)
+
 A QA portfolio project: a test automation framework in Python and pytest for **Ledgerly**, a
 small payments REST API (FastAPI and PostgreSQL) built in this repo as the system under test.
 The tests treat the API as a black box: they call it over HTTP and check the results in the
 database with SQL. Users, accounts, deposits, transfers with idempotency, transaction history
 with paging, webhooks and admin actions: 21 endpoints in all.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    T["pytest tests<br/>(API clients, schemas, factories)"] -- "HTTP requests" --> A["Ledgerly API<br/>(FastAPI, Docker)"]
+    A -- "SQL" --> D[("PostgreSQL<br/>(Docker)")]
+    T -. "SQL checks after each call" .-> D
+    S["Schemathesis"] -- "generated requests<br/>from the OpenAPI spec" --> A
+```
+
+The tests never import the API's code. They talk to it the way a real client would, over HTTP,
+and then read the database directly to check that the right rows were written.
 
 ## Key numbers
 
@@ -170,6 +188,13 @@ open allure-report/index.html     # one file; opens in the browser without a ser
 ```
 
 Delete `allure-results` before a new run, or the old results are added to the new report.
+
+![Allure report overview: 506 API and database tests, all passed](docs/images/allure-overview.jpg)
+
+Each request is a step with its request and response attached. Here, a transfer of one cent
+more than the balance is refused with 422 INSUFFICIENT_FUNDS:
+
+![Allure test steps: the request and response of a refused transfer](docs/images/allure-test-steps.jpg)
 
 **Coverage report.** Coverage is measured for the API unit tests only, on the five modules that
 have unit tests (the list is in `pyproject.toml`). The API tests in `tests/` call the API in
