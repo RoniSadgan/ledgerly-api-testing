@@ -26,7 +26,3 @@ planted-bugs-results/
 
 # Output of scripts/stability_run.sh
 stability-results/
-
-# Local tool settings (not part of the project)
-CLAUDE.md
-.claude/
