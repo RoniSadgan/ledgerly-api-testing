@@ -55,6 +55,7 @@ the response attached.
 | [docs/qa/bugs/](docs/qa/bugs/) | a bug report for each planted bug, with the real requests and responses |
 | [docs/qa/BUGS_FOUND.md](docs/qa/BUGS_FOUND.md) | the real bugs the tests found while building |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | design decisions: what we chose, why, and what we did not choose |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | working rules: commits, code style, tests, secrets, buggy mode |
 | [docs/PLAN.md](docs/PLAN.md) | the full project plan and build phases |
 
 ## Project layout

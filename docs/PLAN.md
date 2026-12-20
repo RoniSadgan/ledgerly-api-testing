@@ -35,13 +35,13 @@ The goal is a portfolio project that shows backend, data, security and API testi
 
 ```
 payments-api-testing/
-├── CLAUDE.md                     project rules
 ├── README.md                     how to run everything
 ├── .env.example                  every setting with a safe dummy value
 ├── docker-compose.yml            api + postgres
 ├── pyproject.toml                ruff + pytest settings
 ├── docs/
 │   ├── PLAN.md                   this file
+│   ├── CONTRIBUTING.md           working rules for the project
 │   ├── DECISIONS.md              design decisions log
 │   ├── PLANTED_BUGS.md           the buggy-mode bugs and the tests that catch them
 │   └── qa/
@@ -505,7 +505,7 @@ Severity scale (defined in the STP): **Critical** (money lost or created, anothe
 
 ## 8. Review after each phase
 
-Before showing a phase result, I review the work against CLAUDE.md and fix problems first. The checklist:
+Before showing a phase result, I review the work against the working rules in `docs/CONTRIBUTING.md` and fix problems first. The checklist:
 
 1. Full test suite and lint pass, run fresh (not just the new tests).
 2. Commits are small, one logical change each, with clear messages. Nothing pushed.
@@ -524,7 +524,7 @@ Then I stop and show: what was built in simple words, the test results, what the
 
 | # | Phase | What gets built | How we know it works |
 |---|---|---|---|
-| 0 | Repo setup | `git init`, CLAUDE.md, docs, STP draft, `.gitignore`, `.env.example`, `pyproject.toml`, `docker-compose.yml` with PostgreSQL only | `docker compose up` shows a healthy database; `ruff check` passes |
+| 0 | Repo setup | `git init`, docs (with `CONTRIBUTING.md`), STP draft, `.gitignore`, `.env.example`, `pyproject.toml`, `docker-compose.yml` with PostgreSQL only | `docker compose up` shows a healthy database; `ruff check` passes |
 | 1 | Skeletons | API: `main.py`, `config.py`, `db.py`, `errors.py`, `/health`, request id, Dockerfile. Tests: `config.py`, `BaseClient`, conftest, a smoke test | the API starts in Docker; smoke test passes; an unknown URL returns the standard error format |
 | 2 | Users and auth | users and refresh_tokens tables, register, login, refresh, logout, `/users/me`, admin user created at startup. Tests: `AuthClient`, user factory, schemas, `assert_error`, `DbHelper`, auth unit tests | auth suite passes; SQL check shows passwords are hashed |
 | 3 | Accounts, deposits, freeze, audit log | accounts, transactions, ledger_entries, audit_log tables; admin endpoints. Tests: `AccountsClient`, `AdminClient`, funded-account factory | accounts and admin tests pass; ledger SQL checks pass after deposits |
