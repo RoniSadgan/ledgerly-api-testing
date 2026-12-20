@@ -34,7 +34,7 @@ The goal is a portfolio project that shows backend, data, security and API testi
 ### 1.2 Folder layout
 
 ```
-payments-api-testing/
+ledgerly-api-testing/
 ├── README.md                     how to run everything
 ├── .env.example                  every setting with a safe dummy value
 ├── docker-compose.yml            api + postgres
