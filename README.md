@@ -13,16 +13,12 @@ with paging, webhooks and admin actions: 21 endpoints in all.
 
 ## How it fits together
 
-```text
-                 HTTP requests                    SQL
-  pytest tests  ───────────────▶  Ledgerly API  ──────────▶  PostgreSQL
-  (API clients,                   (FastAPI,                  (Docker)
-   schemas,                        Docker)                       ▲
-   factories)                                                    │
-       │                                                         │
-       └─────────────── SQL checks after each call ──────────────┘
-
-  Schemathesis  ── generated requests from the OpenAPI spec ──▶  Ledgerly API
+```mermaid
+flowchart LR
+    T["pytest tests<br/>(API clients, schemas, factories)"] -- "HTTP requests" --> A["Ledgerly API<br/>(FastAPI, Docker)"]
+    A -- "SQL" --> D[("PostgreSQL<br/>(Docker)")]
+    T -. "SQL checks after each call" .-> D
+    S["Schemathesis"] -- "generated requests<br/>from the OpenAPI spec" --> A
 ```
 
 The tests never import the API's code. They talk to it the way a real client would, over HTTP,
